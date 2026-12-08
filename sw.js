@@ -1,5 +1,5 @@
 // 엄마 고질라 대전 — offline support. Opens instantly from cache, refreshes itself in the background.
-const CACHE = 'zilla-3637a508ea';
+const CACHE = 'zilla-16e7b8eda2';
 const FONTS = 'zilla-fonts';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
