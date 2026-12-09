@@ -22,7 +22,10 @@
    PICTURE: the canvas itself, always landscape, in a chunky mint housing.
    COLOUR and TYPE: mint housing, cream rooms, orange/purple heroes; Black Han Sans + Gaegu.
    LAYOUT: thin bar, stage fills the rest, touch pad only while fighting. */
-:root{color-scheme:light dark;--bg:light-dark(#bfe6d6,#163a32);--bar:light-dark(#2c7a5c,#0f2924);--ink:#fff}
+/* plain colours first: Safari before 17.5 drops a light-dark() value entirely (the page went white) */
+:root{color-scheme:light dark;--bg:#bfe6d6;--bar:#2c7a5c;--ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#163a32;--bar:#0f2924}}
+@supports (color:light-dark(#000,#fff)){:root{--bg:light-dark(#bfe6d6,#163a32);--bar:light-dark(#2c7a5c,#0f2924)}}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
@@ -41,7 +44,7 @@ header button:focus-visible{outline:3px solid #ff8a4c;outline-offset:2px}
 @media (display-mode:standalone),(display-mode:fullscreen){header{display:none}#fab{display:block}}
 .standalone header{display:none}.standalone #fab{display:block}
 header #inst{background:#ffb37c}
-#instBox{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(30,24,40,.55);padding:14px}
+#instBox{position:absolute;inset:0;top:0;left:0;right:0;bottom:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(30,24,40,.55);padding:14px}
 #instBox[hidden]{display:none}
 #instBox .card{background:#fff8e6;border:4px solid #34303a;border-radius:18px;width:100%;max-width:540px;max-height:100%;overflow:auto;padding:16px 20px;color:#2c2730;font:700 19px/1.45 "Gaegu",sans-serif;touch-action:pan-y;-webkit-user-select:text;user-select:text}
 #instBox h2{margin:0 0 6px;font:400 26px/1.2 "Black Han Sans",sans-serif}
@@ -76,7 +79,44 @@ canvas{display:block;border:5px solid #34303a;border-radius:14px;background:#fff
 #pad button.cd{opacity:.45}
 #pad button.ready{background:#ffd25e;animation:rdy .45s ease-in-out infinite alternate}@keyframes rdy{to{transform:scale(1.1);box-shadow:0 0 18px #ffd25e}}
 @media (prefers-reduced-motion:reduce){#pad button.on{transform:none}#pad button.ready{animation:none}}
+#bootFail{position:fixed;inset:0;top:0;left:0;right:0;bottom:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(30,24,40,.6)}
+#bootFail div{background:#fff8e6;border:4px solid #34303a;border-radius:18px;max-width:560px;padding:18px 22px;color:#2c2730;font:700 19px/1.45 "Gaegu",sans-serif;-webkit-user-select:text;user-select:text}
+#bootFail b{font:400 25px/1.3 "Black Han Sans",sans-serif;display:block;margin-bottom:6px}
+#bootFail code{display:block;margin-top:8px;background:#fff;border:2px dashed #34303a;border-radius:10px;padding:6px 10px;font:600 14px/1.35 system-ui,sans-serif;word-break:break-all}
+#bootFail button{margin-top:12px;font:700 18px "Gaegu",sans-serif;color:#2c2730;background:#ffb37c;border:3px solid #34303a;border-radius:12px;min-height:44px;padding:0 16px}
 </style>
+<script>
+// Old-browser safety net, written in plain old JavaScript so it runs even where the game's code can't.
+// If the game has not drawn a frame a few seconds after loading, show what went wrong instead of a blank board.
+(function () {
+  var errs = window.__bootErrs = [];
+  window.addEventListener('error', function (e) { if (errs.length < 5) errs.push((e.message || 'error') + (e.lineno ? ' (줄 ' + e.lineno + ')' : '')); });
+  window.addEventListener('unhandledrejection', function (e) { if (errs.length < 5) errs.push('promise: ' + ((e.reason && e.reason.message) || e.reason)); });
+  function safariGuess() {   // rough Safari version from the features it has (an iPad's own user agent hides it)
+    var m = /OS (\d+)_(\d+)/.exec(navigator.userAgent); if (m) return 'iOS ' + m[1] + '.' + m[2];
+    var lb = true; try { new RegExp('(?<=a)b'); } catch (_) { lb = false; }
+    var C = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype;
+    if (!window.PointerEvent) return 'Safari 13 미만';
+    if (!('at' in Array.prototype)) return 'Safari 13~15.3';
+    if (!C || !C.roundRect) return 'Safari 15.4~15.x';
+    if (!lb) return 'Safari 16.0~16.3';
+    if (!(window.CSS && CSS.supports && CSS.supports('color', 'light-dark(#000,#fff)'))) return 'Safari 16.4~17.4';
+    return 'Safari 17.5 이상';
+  }
+  var box = null;
+  function check() {
+    if (window.__okFrames > 0) { if (box) { box.parentNode.removeChild(box); box = null; } return; }
+    if (box || !document.body) return;
+    box = document.createElement('div'); box.id = 'bootFail';
+    var inner = document.createElement('div');
+    inner.innerHTML = '<b>게임이 시작되지 않았어요</b>이 기기의 브라우저에서 게임을 그리지 못했어요. 아래 내용을 사진으로 찍어 보내 주시면 고칠 수 있어요.<code></code><button type="button">다시 불러오기</button>';
+    inner.getElementsByTagName('code')[0].textContent = safariGuess() + ' · ' + (errs.length ? errs.join(' / ') : '오류 기록 없음') + ' · ' + navigator.userAgent;
+    inner.getElementsByTagName('button')[0].onclick = function () { location.reload(); };
+    box.appendChild(inner); document.body.appendChild(box);
+  }
+  setTimeout(function () { check(); setInterval(check, 2000); }, 7000);
+})();
+</script>
 </head>
 <body>
 <div id="app">
@@ -106,6 +146,29 @@ const coverImg = new Image(); coverImg.src = "data:image/jpeg;base64,/9j/4AAQSkZ
 const RS = .8, W = 1280, H = 720, FLOOR = 470, ZMAX = 228, GRAV = 2600, EVO_TIME = 15, OL = '#34303a';
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const touchDev = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+// iOS 12 and older have no pointer events: hand touches on the canvas, joystick and pad keys over as pointer events
+if (!window.PointerEvent || location.hash === '#touchshim') {
+  const own = new Map();   // touch id -> element it started on (touches stay with that element, like pointer capture)
+  const send = (type, t, el) => {
+    const ev = document.createEvent('Event'); ev.initEvent(type, true, true);
+    Object.assign(ev, { pointerId: t.identifier + 1, pointerType: 'touch', clientX: t.clientX, clientY: t.clientY, button: 0, isPrimary: true });
+    el.dispatchEvent(ev);
+  };
+  document.addEventListener('touchstart', e => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i], el = t.target && t.target.closest ? t.target.closest('#c, #joy, #pad button') : null;
+      if (!el) continue;
+      e.preventDefault(); own.set(t.identifier, el); send('pointerdown', t, el);
+    }
+  }, { passive: false });
+  document.addEventListener('touchmove', e => {
+    for (let i = 0; i < e.changedTouches.length; i++) { const t = e.changedTouches[i], el = own.get(t.identifier); if (el) { e.preventDefault(); send('pointermove', t, el); } }
+  }, { passive: false });
+  const end = type => e => {
+    for (let i = 0; i < e.changedTouches.length; i++) { const t = e.changedTouches[i], el = own.get(t.identifier); if (el) { own.delete(t.identifier); send(type, t, el); } }
+  };
+  document.addEventListener('touchend', end('pointerup')); document.addEventListener('touchcancel', end('pointercancel'));
+}
 const rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // two-device play (WebRTC through PeerJS). The claude.ai artifact copy is built with '__NETOK__' -> 'no' (no WebRTC there).
@@ -1672,9 +1735,9 @@ const bot = { on: false, t: 0, input(h) {
   if (h.gauge >= 100 && !h.evolved) inp.E = true;
   if (!en.length) { inp.dx = 1; return inp; }
   const t = en.reduce((a, b) => Math.abs(a.x - h.x) + Math.abs(a.z - h.z) < Math.abs(b.x - h.x) + Math.abs(b.z - h.z) ? a : b);
-  const danger = projs.find(p => p.team === 'enemy' && (p.kind === 'fact' || p.kind === 'bucket') && Math.abs((p.tx ?? p.x) - h.x) < p.explodeR && Math.abs((p.tz ?? p.z) - h.z) < p.explodeR * .5);
+  const danger = projs.find(p => p.team === 'enemy' && (p.kind === 'fact' || p.kind === 'bucket') && Math.abs((p.tx != null ? p.tx : p.x) - h.x) < p.explodeR && Math.abs((p.tz != null ? p.tz : p.z) - h.z) < p.explodeR * .5);
   const tele = t.def.boss && t.act && t.act.def.frames[t.act.fi].tele && Math.abs(t.x - h.x) < 380;
-  if ((danger || tele) && Math.random() < .85) { inp.dz = h.z > ZMAX / 2 ? -1 : 1; inp.dx = danger ? Math.sign(h.x - (danger.tx ?? danger.x)) || 1 : 0; return inp; }
+  if ((danger || tele) && Math.random() < .85) { inp.dz = h.z > ZMAX / 2 ? -1 : 1; inp.dx = danger ? Math.sign(h.x - (danger.tx != null ? danger.tx : danger.x)) || 1 : 0; return inp; }
   const dx = t.x - h.x, dz = t.z - h.z;
   if (Math.abs(dz) > 14) inp.dz = Math.sign(dz);
   if (Math.abs(dx) > 120) inp.dx = Math.sign(dx); else { if (Math.sign(dx) !== h.dir && Math.abs(dx) > 10) inp.dx = Math.sign(dx); inp.J = Math.random() < .5; inp.Jh = true;
@@ -2066,7 +2129,11 @@ function tick(dt) {
     else if (scene === 'lobby') sceneLobby();
     else if (scene === 'hostwait') sceneHostWait();
     else if (scene === 'join') sceneJoin();
-  } catch (err) { console.error(err); if (NET.role) netLeave(); scene = 'title'; }
+    window.__okFrames = (window.__okFrames || 0) + 1;
+  } catch (err) {
+    console.error(err); if (NET.role) netLeave(); scene = 'title';
+    const be = window.__bootErrs; if (be && be.length < 5) be.push(String((err && err.message) || err));
+  }
   if (NET.connected) {
     if (NET.role === 'host') hostSnap(); else guestSend();
     if (performance.now() - NET.lastRecv > 30000) netLost('stale');
