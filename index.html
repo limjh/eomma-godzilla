@@ -507,7 +507,7 @@ let uidN = 0, heroes = [], actors = [], projs = [], hazards = [], items = [];
 let hitstop = 0, shakeT = 0, shakeA = 0, slowmo = 0, flashA = 0, superFX = null, gameClock = 0, gameOver = null, heroSpan = null;
 const cam = { x: 0, z: 1, tz: 1, fx: W / 2, fy: H / 2, tfx: null, tfy: null, hold: 0, lockMin: 0, lockMax: W };
 function shake(t, a) { if (NET.cap && NET.ev.length < 200) NET.ev.push(['k', t, a]); shakeT = Math.max(shakeT, t); shakeA = Math.max(shakeA, a); }
-const duo = () => heroes.length > 1;
+const duo = () => heroes.length > 1 && !heroes.some(h => h.left);   // a friend who left turns it back into a solo game
 const LH = () => heroes[NET.me] || heroes[0];   // the hero this device controls
 const PCOL = ['#ff8a4c', '#5f86d6'];          // 1P orange, 2P blue
 function nearestHero(x, z) {
@@ -1319,7 +1319,7 @@ function beginGame(ids) {
   if (typeof ids === 'string') ids = [ids];
   heroes = ids.map((id, i) => makeHero(id, i));
   if (NET.role === 'host' && heroes[1]) heroes[1].remote = true;
-  score = 0; scene = 'play'; paused = false; gameOver = null; SFX.select();
+  score = 0; scene = 'play'; paused = false; gameOver = null; toast = null; SFX.select();
   superFX = null; hitstop = 0; slowmo = 0; flashA = 0; drawPowLater = null; bossRef = null; dialog = null; gameClock = 0;
   startStage(0);
 }
@@ -1754,6 +1754,7 @@ function netLost(why) {
     const h = heroes[1];
     Object.assign(h, { remote: false, left: true, out: true, dead: true, hp: 0, state: 'down', t: 99, act: null, deadT: 0 });
     paused = false; say('2P 연결이 끊겼어요. 혼자 계속해요!');
+    if (heroes[0].out && !gameOver) Object.assign(heroes[0], { out: false, deadT: 0 });   // solo rules from here: get back up
   } else if (role === 'host' && scene === 'ending') say('친구와 연결이 끊겼어요');
   else { netLeave(); say(role === 'host' ? '친구가 나갔어요' : '방장 기기와 연결이 끊겼어요'); }
 }
@@ -1829,7 +1830,7 @@ function guestSend() {
 }
 function guestScene(sc) {
   if (sc === 'select') { scene = 'select'; myPick = null; heroes = []; actors = []; stage = null; dialog = null; paused = false; superFX = null; gameOver = null; parts = []; projs = []; NET.map.clear(); }
-  else if (sc === 'play') { scene = 'play'; parts = []; NET.gp = []; NET.gev = []; }
+  else if (sc === 'play') { scene = 'play'; parts = []; NET.gp = []; NET.gev = []; toast = null; }
   else if (sc === 'ending') { scene = 'ending'; endT = 0; }
 }
 function guestPre() {   // every frame, before the scene runs
