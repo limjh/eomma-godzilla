@@ -1,7 +1,7 @@
 {
- "name": "엄마 고질라 대전",
+ "name": "엄마 고질라 대모험",
  "short_name": "엄마 고질라",
- "description": "동화책 『엄마 고질라』로 만든 격투 게임",
+ "description": "동화책 『엄마 고질라』로 만든 횡스크롤 액션 게임",
  "lang": "ko",
  "start_url": "./",
  "scope": "./",
