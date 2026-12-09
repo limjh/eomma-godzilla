@@ -40,6 +40,17 @@ header button:focus-visible{outline:3px solid #ff8a4c;outline-offset:2px}
 .rot #fab{top:max(8px,env(safe-area-inset-right));right:max(10px,env(safe-area-inset-bottom))}
 @media (display-mode:standalone),(display-mode:fullscreen){header{display:none}#fab{display:block}}
 .standalone header{display:none}.standalone #fab{display:block}
+header #inst{background:#ffb37c}
+#instBox{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(30,24,40,.55);padding:14px}
+#instBox[hidden]{display:none}
+#instBox .card{background:#fff8e6;border:4px solid #34303a;border-radius:18px;width:100%;max-width:540px;max-height:100%;overflow:auto;padding:16px 20px;color:#2c2730;font:700 19px/1.45 "Gaegu",sans-serif;touch-action:pan-y;-webkit-user-select:text;user-select:text}
+#instBox h2{margin:0 0 6px;font:400 26px/1.2 "Black Han Sans",sans-serif}
+#instBox p{margin:0 0 6px}#instBox ol{margin:4px 0 8px;padding-left:26px}#instBox li{margin:3px 0}
+#instBox svg{vertical-align:-4px}
+#instBox .url{display:block;background:#fff;border:2px dashed #34303a;border-radius:10px;padding:6px 10px;word-break:break-all;font:600 16px/1.3 system-ui,sans-serif}
+#instBox .row{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
+#instBox button{font:700 18px "Gaegu",sans-serif;color:#2c2730;background:#fff1a8;border:3px solid #34303a;border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+#instBox button.main{background:#ffb37c}
 canvas{display:block;border:5px solid #34303a;border-radius:14px;background:#fff4d8;box-shadow:0 6px 0 rgba(0,0,0,.18);touch-action:none}
 /* touch controls: a floating joystick on the left, action buttons on the right.
    --sl/--sr/--sb are safe margins in the game's own left/right/bottom. When the app is turned 90deg
@@ -69,7 +80,11 @@ canvas{display:block;border:5px solid #34303a;border-radius:14px;background:#fff
 </head>
 <body>
 <div id="app">
-<header><h1>엄마 고질라 대모험</h1><button id="mute" type="button">소리 켬</button><button id="full" type="button">전체화면</button></header>
+<header><h1>엄마 고질라 대모험</h1><button id="inst" type="button" hidden>홈 화면에 추가</button><button id="mute" type="button">소리 켬</button><button id="full" type="button">전체화면</button></header>
+<div id="instBox" hidden role="dialog" aria-modal="true" aria-labelledby="instT"><div class="card">
+  <h2 id="instT">홈 화면에 추가하기</h2><div id="instBody"></div>
+  <div class="row"><button id="instCopy" class="main" type="button">주소 복사</button><button id="instX" type="button">닫기</button></div>
+</div></div>
 <div id="stage">
   <canvas id="c" width="1280" height="720" aria-label="엄마 고질라 대모험 게임 화면"></canvas>
   <div id="fab"><button id="mute2" type="button">소리 켬</button></div>
@@ -279,6 +294,38 @@ fullBtn.addEventListener('click', () => {
     if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     else { const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.then) r.then(tryLock).catch(() => {}); }
   } catch (_) {}
+});
+
+// "add to home screen" guide for iPhone / iPad (installed web app only). There only Safari reliably offers it:
+// Chrome, Edge and in-app browsers (KakaoTalk, NAVER …) often leave it out of their share menu.
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IOS_OTHER = /CriOS|EdgiOS|FxiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|KAKAOTALK|NAVER|Whale|Line\/|Instagram|FBAN|FBAV/i.test(navigator.userAgent);
+const instBtn = document.getElementById('inst'), instBox = document.getElementById('instBox'), instBody = document.getElementById('instBody');
+const instCopy = document.getElementById('instCopy');
+const SHARE_ICON = '<svg width="20" height="24" viewBox="0 0 20 24" aria-label="공유"><path d="M10 2v13M5.5 6.5 10 2l4.5 4.5M6.5 10H3v12h14V10h-3.5" fill="none" stroke="#2a6fdb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function showInstall(other) {
+  instBody.innerHTML = other
+    ? `<p>아이폰·아이패드에서는 <b>Safari</b>에서 홈 화면에 추가해요. 크롬·엣지·카카오톡 안에서는 이 메뉴가 안 나올 수 있어요.</p>
+       <ol><li>아래 <b>주소 복사</b>를 눌러요.</li><li><b>Safari</b>를 열고 주소창에 붙여 넣어 들어가요.</li>
+       <li>공유 버튼 ${SHARE_ICON} → <b>홈 화면에 추가</b>를 눌러요.</li></ol><span class="url"></span>`
+    : `<ol><li>Safari의 공유 버튼 ${SHARE_ICON}을 눌러요. 안 보이면 주소창 옆 <b>…</b> 버튼 안에 있어요.</li>
+       <li>목록을 아래로 내려 <b>홈 화면에 추가</b>를 눌러요.</li>
+       <li><b>추가</b>를 누르면 홈 화면에 엄마 고질라 아이콘이 생겨요. 다음부터는 그 아이콘으로 켜요.</li></ol>`;
+  const u = instBody.querySelector('.url'); if (u) u.textContent = location.origin + location.pathname;
+  instCopy.hidden = !other; instCopy.textContent = '주소 복사';
+  instBox.hidden = false;
+  if (typeof scene !== 'undefined' && scene === 'play') uiAct('pause');
+}
+if (IOS && !navigator.standalone && document.querySelector('link[rel="manifest"]')) instBtn.hidden = false;
+instBtn.addEventListener('click', () => showInstall(IOS_OTHER));
+document.getElementById('instX').addEventListener('click', () => { instBox.hidden = true; });
+instBox.addEventListener('click', e => { if (e.target === instBox) instBox.hidden = true; });
+instCopy.addEventListener('click', async () => {
+  const url = location.origin + location.pathname; let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; } catch (_) {
+    try { const r = document.createRange(), sl = getSelection(); r.selectNodeContents(instBody.querySelector('.url')); sl.removeAllRanges(); sl.addRange(r); ok = document.execCommand('copy'); } catch (_) {}
+  }
+  instCopy.textContent = ok ? '복사했어요!' : '주소를 길게 눌러 복사해요';
 });
 
 // =================================================================== drawing helpers
@@ -2069,6 +2116,7 @@ window.__go = (sc, t = 5) => { scene = sc; endT = t; if (sc === 'select') sel = 
 window.__say = (n, t) => openDialog([[n, t]], () => {});
 window.__shot = name => fetch('/__shot?name=' + name, { method: 'POST', body: cv.toDataURL('image/png') });
 window.__bot = on => { bot.on = !!on; };
+window.__inst = other => showInstall(!!other);
 window.__kill = i => { const h = heroes[i]; if (h && !h.dead) kill(h, 1, h); };   // test: knock a hero out
 window.__pick = id => { sel = SIBS.indexOf(id); myPick = id; };
 window.__net = { host: netHost, join: netJoin, leave: netLeave, kill: () => { try { NET.conn.close(); } catch (_) {} },
