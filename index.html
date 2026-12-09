@@ -30,26 +30,36 @@ body{font:16px/1.4 "Gaegu",system-ui,sans-serif}
 #app{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg)}
 .rot #app{width:100vh;width:100dvh;height:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
 header{flex:none;height:calc(42px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;padding:env(safe-area-inset-top) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));background:var(--bar);color:var(--ink)}
-.rot header{height:42px;padding-top:0}
+.rot header{height:42px;padding:0 max(12px,env(safe-area-inset-bottom)) 0 max(12px,env(safe-area-inset-top))}
 header h1{margin:0;font:400 21px/1 "Black Han Sans",sans-serif;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header button,#fab button{font:700 16px "Gaegu",sans-serif;color:#2c2730;background:#fff1a8;border:3px solid #34303a;border-radius:12px;min-height:32px;padding:0 10px;cursor:pointer}
 header button:focus-visible{outline:3px solid #ff8a4c;outline-offset:2px}
 #stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:6px max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));overflow:hidden}
-.rot #stage{padding:6px}
+.rot #stage{padding:max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-top))}
 #fab{display:none;position:absolute;top:8px;right:max(10px,env(safe-area-inset-right));z-index:2}
+.rot #fab{top:max(8px,env(safe-area-inset-right));right:max(10px,env(safe-area-inset-bottom))}
 @media (display-mode:standalone),(display-mode:fullscreen){header{display:none}#fab{display:block}}
 .standalone header{display:none}.standalone #fab{display:block}
 canvas{display:block;border:5px solid #34303a;border-radius:14px;background:#fff4d8;box-shadow:0 6px 0 rgba(0,0,0,.18);touch-action:none}
-#pad{--b:58px;position:absolute;left:0;right:0;bottom:0;display:none;justify-content:space-between;align-items:flex-end;padding:8px max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));pointer-events:none;z-index:3}
-.rot #pad{padding:8px 12px}
-#pad.on{display:flex}
+/* touch controls: a floating joystick on the left, action buttons on the right.
+   --sl/--sr/--sb are safe margins in the game's own left/right/bottom. When the app is turned 90deg
+   (phone held upright or orientation-locked), the phone's top edge with the notch becomes the game's left
+   and its home bar becomes the game's right, so the insets swap sides. */
+#pad{--b:58px;--sl:max(14px,env(safe-area-inset-left));--sr:max(12px,env(safe-area-inset-right));--sb:max(10px,env(safe-area-inset-bottom));position:absolute;inset:0;display:none;pointer-events:none;z-index:3}
+.rot #pad{--sl:max(14px,calc(env(safe-area-inset-top) + 10px));--sr:max(12px,calc(env(safe-area-inset-bottom) + 6px));--sb:max(10px,env(safe-area-inset-left))}
+#pad.on{display:block}
 @media (max-height:430px){#pad{--b:50px}}
 @media (max-width:430px){.rot #pad{--b:48px}}
-.dp{display:grid;grid-template-columns:repeat(3,var(--b));grid-template-rows:repeat(3,calc(var(--b) * .82));gap:4px}
-.ac{display:grid;grid-template-columns:repeat(3,calc(var(--b) * 1.2));grid-template-rows:repeat(2,var(--b));gap:6px}
+#joy{position:absolute;left:0;bottom:0;width:44%;height:80%;pointer-events:auto;touch-action:none}
+#joy .base{--d:calc(var(--b) * 2.4);position:absolute;left:var(--sl);bottom:var(--sb);width:var(--d);height:var(--d);border-radius:50%;border:3px solid #34303a;background:rgba(255,255,255,.4);box-shadow:inset 0 0 0 calc(var(--d) * .12) rgba(255,255,255,.35)}
+#joy.on .base{background:rgba(255,255,255,.6)}
+#joy i{position:absolute;font:700 calc(var(--b) * .28)/1 sans-serif;font-style:normal;color:rgba(52,48,58,.5)}
+#joy .au{left:50%;top:7%;transform:translateX(-50%)}#joy .ad{left:50%;bottom:7%;transform:translateX(-50%)}
+#joy .al{top:50%;left:7%;transform:translateY(-50%)}#joy .ar{top:50%;right:7%;transform:translateY(-50%)}
+#joy .knob{position:absolute;left:50%;top:50%;width:calc(var(--d) * .44);height:calc(var(--d) * .44);margin:calc(var(--d) * -.22) 0 0 calc(var(--d) * -.22);border-radius:50%;border:3px solid #34303a;background:#ffd25e;box-shadow:0 3px 0 rgba(0,0,0,.2)}
+.ac{position:absolute;right:var(--sr);bottom:var(--sb);display:grid;grid-template-columns:repeat(3,calc(var(--b) * 1.2));grid-template-rows:repeat(2,var(--b));gap:6px}
 #pad button{pointer-events:auto;word-break:keep-all;font:700 calc(var(--b) * .3) "Gaegu",sans-serif;color:#2c2730;border:3px solid #34303a;border-radius:16px;background:rgba(255,255,255,.66);touch-action:none;padding:0 2px;line-height:1.05}
 #pad button.on{background:#ffd25e;transform:translateY(2px)}
-#pad .k-up{grid-column:2;grid-row:1}#pad .k-left{grid-column:1;grid-row:2}#pad .k-right{grid-column:3;grid-row:2}#pad .k-down{grid-column:2;grid-row:3}
 #pad .k-J{grid-column:1/span 2;grid-row:2;background:rgba(255,154,92,.85);font-size:calc(var(--b) * .38)}#pad .k-jump{grid-column:3;grid-row:2}
 #pad .k-E{background:rgba(196,182,242,.9)}
 #pad button.cd{opacity:.45}
@@ -64,7 +74,7 @@ canvas{display:block;border:5px solid #34303a;border-radius:14px;background:#fff
   <canvas id="c" width="1280" height="720" aria-label="엄마 고질라 대모험 게임 화면"></canvas>
   <div id="fab"><button id="mute2" type="button">소리 켬</button></div>
   <div id="pad" aria-hidden="true">
-    <div class="dp"><button class="k-up" data-k="up">▲</button><button class="k-left" data-k="left">◀</button><button class="k-right" data-k="right">▶</button><button class="k-down" data-k="down">▼</button></div>
+    <div id="joy"><div class="base"><i class="au">▲</i><i class="ad">▼</i><i class="al">◀</i><i class="ar">▶</i><div class="knob"></div></div></div>
     <div class="ac"><button class="k-K" data-k="K" id="bK">스킬1</button><button class="k-L" data-k="L" id="bL">스킬2</button><button class="k-E" data-k="E" id="bE">진화</button><button class="k-J" data-k="J">공격</button><button class="k-jump" data-k="jump">점프</button></div>
   </div>
 </div>
@@ -110,7 +120,7 @@ const GAME_KEYS = new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space
 addEventListener('keydown', e => { if (GAME_KEYS.has(e.code)) e.preventDefault(); if (!keys.has(e.code)) pressed.add(e.code); keys.add(e.code); unlockAudio(); });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-const touch = { left:false, right:false, up:false, down:false, J:false, jump:false, K:false, L:false, E:false }, touchP = new Set();
+const touch = { J:false, jump:false, K:false, L:false, E:false }, touchP = new Set();
 const pad = document.getElementById('pad');
 pad.querySelectorAll('button').forEach(b => {
   const k = b.dataset.k;
@@ -118,6 +128,34 @@ pad.querySelectorAll('button').forEach(b => {
   const up = e => { e.preventDefault(); touch[k] = false; b.classList.remove('on'); };
   b.addEventListener('pointerdown', dn); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
 });
+// floating joystick: the base jumps to where the thumb lands (never past its resting spot toward the edges)
+const joy = { x: 0, y: 0, id: null, c: null };
+const joyEl = document.getElementById('joy'), joyBase = joyEl.querySelector('.base'), joyKnob = joyEl.querySelector('.knob');
+function joyLocal(e) {   // pointer position in the (possibly rotated) game layout
+  const r = joyEl.getBoundingClientRect();
+  return document.documentElement.classList.contains('rot') ? { x: e.clientY - r.top, y: r.right - e.clientX } : { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+function joyMove(e) {
+  const p = joyLocal(e), R = joyBase.offsetWidth * .4;
+  let dx = p.x - joy.c.x, dy = p.y - joy.c.y; const d = Math.hypot(dx, dy);
+  if (d > R) { dx *= R / d; dy *= R / d; }
+  joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+  const ax = v => { v /= R; return Math.abs(v) < .25 ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - .1) / .6); };
+  joy.x = ax(dx); joy.y = ax(dy);
+}
+function joyEnd() { joy.id = null; joy.x = joy.y = 0; joyEl.classList.remove('on'); joyBase.style.cssText = ''; joyKnob.style.transform = ''; }
+joyEl.addEventListener('pointerdown', e => {
+  e.preventDefault(); unlockAudio(); if (joy.id !== null) return;
+  joy.id = e.pointerId; try { joyEl.setPointerCapture(e.pointerId); } catch (_) {}
+  joyBase.style.cssText = '';
+  const R = joyBase.offsetWidth / 2, restX = joyBase.offsetLeft + R, restY = joyBase.offsetTop + R, p = joyLocal(e);
+  joy.c = { x: clamp(p.x, restX, Math.max(restX, joyEl.clientWidth - R)), y: clamp(p.y, Math.min(restY, R + 4), restY) };
+  joyBase.style.left = (joy.c.x - R) + 'px'; joyBase.style.top = (joy.c.y - R) + 'px'; joyBase.style.bottom = 'auto';
+  joyEl.classList.add('on'); joyMove(e);
+});
+joyEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) { e.preventDefault(); joyMove(e); } });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) joyEl.addEventListener(t, e => { if (e.pointerId === joy.id) joyEnd(); });
+addEventListener('blur', joyEnd);
 const held = n => KM[n].some(k => keys.has(k)) || touch[n];
 const hit = n => KM[n].some(k => pressed.has(k)) || touchP.has(n);
 const menuKey = {
@@ -507,8 +545,9 @@ function makeHero(id) {
 }
 function heroInput() {
   if (bot.on) return bot.input();
-  return { dx: (held('right') ? 1 : 0) - (held('left') ? 1 : 0), dz: (held('down') ? 1 : 0) - (held('up') ? 1 : 0),
-    J: hit('J'), Jh: held('J'), jump: hit('jump'), K: hit('K'), L: hit('L'), E: hit('E') };
+  let dx = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), dz = (held('down') ? 1 : 0) - (held('up') ? 1 : 0);
+  if (!dx && !dz) { dx = joy.x; dz = joy.y; }
+  return { dx, dz, J: hit('J'), Jh: held('J'), jump: hit('jump'), K: hit('K'), L: hit('L'), E: hit('E') };
 }
 function heroSkill(h, which) {
   const id = h.evolved ? h.def['e' + which] : h.def[which];
@@ -547,7 +586,7 @@ function updateHero(h, dt) {
     return;
   }
   const sp = h.def.spd * (h.evolved ? 1.12 : 1);
-  if (inp.dx) h.dir = inp.dx;
+  if (inp.dx) h.dir = Math.sign(inp.dx);
   if (h.alt === 0) {
     h.vx = inp.dx * sp; h.vz = inp.dz * h.def.zspd;
     h.state = inp.dx || inp.dz ? 'walk' : 'idle';
@@ -1164,7 +1203,7 @@ function sceneHowto() {
   drawRoomTitle(.55);
   rr(110, 40, 1060, 640, 28); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = OL; ctx.stroke();
   T('조작법', 640, 92, 50, '#ffd25e', { sw: 9 });
-  const rows = [['이동 (앞뒤로도!)', 'WASD 또는 방향키', '◀ ▶ ▲ ▼'], ['공격 (연타: 4단 콤보)', 'J 또는 Z (누르고 있어도 돼요)', '공격'], ['점프 (점프 중 공격 = 내려찍기)', '스페이스 또는 X', '점프'],
+  const rows = [['이동 (앞뒤로도!)', 'WASD 또는 방향키', '왼쪽 조이스틱'], ['공격 (연타: 4단 콤보)', 'J 또는 Z (누르고 있어도 돼요)', '공격'], ['점프 (점프 중 공격 = 내려찍기)', '스페이스 또는 X', '점프'],
     ['스킬 1 / 스킬 2', 'K / L (또는 C / V)', '스킬1 / 스킬2'], ['진화 (게이지 가득)', 'I (또는 B)', '진화']];
   T('', 0, 0, 1, OL, { sw: 0 });
   T('키보드', 760, 150, 26, '#e8604f', { hand: true, sw: 0 }); T('휴대폰·태블릿', 1030, 150, 26, '#5f86d6', { hand: true, sw: 0 });
@@ -1437,8 +1476,8 @@ function tick(dt) {
   Music.update();
   pressed.clear(); touchP.clear();
   // touch pad only while fighting
-  const padOn = touchDev && scene === 'play' && !dialog && !paused;
-  if (pad.classList.contains('on') !== padOn) pad.classList.toggle('on', padOn);
+  const padOn = touchDev && scene === 'play' && !dialog && !paused && !(stage && stage.done && stage.clearT > 1.1);
+  if (pad.classList.contains('on') !== padOn) { pad.classList.toggle('on', padOn); if (!padOn) joyEnd(); }
   if (padOn && hero) {
     const set = (id, txt, cls) => { const el = document.getElementById(id); if (el.textContent !== txt) el.textContent = txt; for (const c of ['cd', 'ready']) if (el.classList.contains(c) !== (c === cls)) el.classList.toggle(c, c === cls); };
     const k = hero.evolved ? hero.def.eK : hero.def.K, l = hero.evolved ? hero.def.eL : hero.def.L;
