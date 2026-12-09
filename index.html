@@ -93,6 +93,12 @@ const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const touchDev = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// two-device play (WebRTC through PeerJS). The claude.ai artifact copy is built with '__NETOK__' -> 'no' (no WebRTC there).
+const NET_OK = '__NETOK__' !== 'no' && typeof RTCPeerConnection !== 'undefined';
+const NET = { role: null, me: 0, peer: null, conn: null, code: '', status: '', err: '', connected: false, qr: null,
+  cap: false, ev: [], np: [], lastSend: 0, lastRecv: 0,
+  rin: { dx: 0, dz: 0, Jh: false }, rc: null, pend: {}, rsel: { sel: 0, pick: null, rd: -1 }, rd: 0, uiq: [],
+  snap: null, gp: [], gev: [], hsel: { sel: 0, pick: null }, hrd: 0, c: { J: 0, jump: 0, K: 0, L: 0, E: 0, ok: 0 }, map: new Map(), camT: null };
 
 // =================================================================== landscape + fit
 let DPR = 1;
@@ -214,6 +220,8 @@ const SFX = {
   bell() { [784, 1046, 1568].forEach((f, i) => tone(f, .3, 'triangle', .12, 0, i * .09)); },
   hurt() { tone(220, .18, 'square', .1, -120); },
 };
+// while the host simulates, every sound is also queued for the guest's speaker
+for (const k of Object.keys(SFX)) { const f = SFX[k]; SFX[k] = (...a) => { if (NET.cap && NET.ev.length < 200) NET.ev.push(['s', k, ...a]); f(...a); }; }
 const NOTEF = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); if (!m) return 0; const i = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }[m[1]] + (m[2] ? 1 : 0); return 440 * Math.pow(2, ((+m[3] + 1) * 12 + i - 69) / 12); };
 const seq = t => t.trim().split(/\s+/);
 const TRACKS = {
@@ -495,10 +503,19 @@ const ENEMIES = {
 };
 
 // =================================================================== actors
-let uidN = 0, hero = null, actors = [], projs = [], hazards = [], items = [];
-let hitstop = 0, shakeT = 0, shakeA = 0, slowmo = 0, flashA = 0, superFX = null, gameClock = 0;
+let uidN = 0, heroes = [], actors = [], projs = [], hazards = [], items = [];
+let hitstop = 0, shakeT = 0, shakeA = 0, slowmo = 0, flashA = 0, superFX = null, gameClock = 0, gameOver = null, heroSpan = null;
 const cam = { x: 0, z: 1, tz: 1, fx: W / 2, fy: H / 2, tfx: null, tfy: null, hold: 0, lockMin: 0, lockMax: W };
-function shake(t, a) { shakeT = Math.max(shakeT, t); shakeA = Math.max(shakeA, a); }
+function shake(t, a) { if (NET.cap && NET.ev.length < 200) NET.ev.push(['k', t, a]); shakeT = Math.max(shakeT, t); shakeA = Math.max(shakeA, a); }
+const duo = () => heroes.length > 1;
+const LH = () => heroes[NET.me] || heroes[0];   // the hero this device controls
+const PCOL = ['#ff8a4c', '#5f86d6'];          // 1P orange, 2P blue
+function nearestHero(x, z) {
+  let b = null, bd = 1e9;
+  for (const h of heroes) { if (h.dead) continue; const d = Math.abs(h.x - x) + Math.abs(h.z - z) * 2; if (d < bd) { bd = d; b = h; } }
+  return b;
+}
+function bossTarget(a) { const t = a.ai && a.ai.tgt; return t && !t.dead ? t : nearestHero(a.x, a.z); }
 class Actor {
   constructor(def, x, z, team) {
     Object.assign(this, { id: ++uidN, def, x, z, alt: 0, vx: 0, vz: 0, va: 0, dir: 1, team, hp: def.hp, maxHp: def.hp,
@@ -538,16 +555,20 @@ class Actor {
 }
 
 // =================================================================== hero control
-function makeHero(id) {
+function makeHero(id, pi = 0) {
   const def = HEROES[id], h = new Actor(def, 220, 120, 'hero');
-  Object.assign(h, { hid: id, evolved: false, evoT: 0, gauge: 0, cds: { K: 0, L: 0 }, airUsed: false, combo: 0, comboT: 0, best: 0, falls: 0 });
+  Object.assign(h, { hid: id, tk: 'H.' + id, isHero: true, pi, evolved: false, evoT: 0, gauge: 0, cds: { K: 0, L: 0 }, airUsed: false, combo: 0, comboT: 0, best: 0, falls: 0, lives: 2, out: false });
   return h;
 }
-function heroInput() {
-  if (bot.on) return bot.input();
+function localInput() {
   let dx = (held('right') ? 1 : 0) - (held('left') ? 1 : 0), dz = (held('down') ? 1 : 0) - (held('up') ? 1 : 0);
   if (!dx && !dz) { dx = joy.x; dz = joy.y; }
   return { dx, dz, J: hit('J'), Jh: held('J'), jump: hit('jump'), K: hit('K'), L: hit('L'), E: hit('E') };
+}
+function heroInput(h) {
+  if (h.remote) return netTake();
+  if (bot.on) return bot.input(h);
+  return localInput();
 }
 function heroSkill(h, which) {
   const id = h.evolved ? h.def['e' + which] : h.def[which];
@@ -557,11 +578,11 @@ function heroSkill(h, which) {
   return true;
 }
 function updateHero(h, dt) {
-  const inp = heroInput();
+  const inp = heroInput(h);
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
   h.comboT -= dt; if (h.comboT <= 0) h.combo = 0;
   if (h.evolved) { h.evoT -= dt; h.gauge = Math.max(0, h.evoT / EVO_TIME * 100); if (h.evoT <= 0) { h.evolved = false; h.gauge = 0; pop(h.x, FLOOR + h.z - h.bh - 30, '원래대로…', '#fff'); burst(h.x, FLOOR + h.z - 100, 12, '#fff'); } }
-  if (h.state === 'dead') return;
+  if (h.dead) return;
   if (h.act) {
     const A = h.act, def = A.def;
     if ((inp.J || inp.Jh) && def.combo) A.queued = true;
@@ -626,7 +647,7 @@ function runAct(a, dt) {
 }
 function targetsOf(a) {
   if (a.team === 'hero' || a.team === 'ally') return actors.filter(e => e.team === 'enemy' && !e.dead);
-  return hero && !hero.dead ? [hero] : [];
+  return heroes.filter(h => !h.dead);
 }
 function doHits(a, hb, A) {
   for (const t of targetsOf(a)) {
@@ -643,31 +664,31 @@ function doHits(a, hb, A) {
   }
 }
 function applyHit(att, t, hb, srcX, opts = {}) {
-  if (t.gone || t.invul > 0 || (t.state === 'dead')) return false;
+  if (t.gone || t.invul > 0 || (t.state === 'dead') || t.out) return false;
   if (t.state === 'down' && !hb.otg) return false;
   if (t.def.ally) return false;
   const dir = Math.sign(t.x - srcX) || att.dir || 1;
   let dmg = hb.dmg * (att.evolved ? 1.35 : 1) * (att.dmgMul || 1);
-  if (t === hero) dmg *= [1, 1.1, 1.2][stageIdx] || 1;   // later stages hit a bit harder
+  if (t.isHero) dmg *= [1, 1.1, 1.2][stageIdx] || 1;   // later stages hit a bit harder
   t.hp -= dmg; t.whiteT = .09; t.hurtBar = 2.2;
-  const boss = t.def.boss, armored = (t.act && t.act.def.armor) || t.armorT > 0;
+  const boss = t.def.boss, armored = (t.act && t.act.def.armor) || t.armorT > 0, poiseMax = (t.def.poise || 0) * (t.poiseMul || 1);
   const kb = hb.kb || 0;
   if (boss && !hb.big && t.state !== 'air') {
     t.poise += dmg;
-    if (t.poise >= t.def.poise) { t.poise = 0; t.act = null; t.state = 'hurt'; t.stun = .7; t.vx = dir * 160; pow(t.x, FLOOR + t.z - t.bh - 20, '휘청!', '#ffd25e', 36); }
+    if (t.poise >= poiseMax) { t.poise = 0; t.act = null; t.state = 'hurt'; t.stun = .7; t.vx = dir * 160; pow(t.x, FLOOR + t.z - t.bh - 20, '휘청!', '#ffd25e', 36); }
     else t.vx = dir * 30;
   } else if (boss && hb.big) {
     t.poise += dmg * 1.5;
-    if (t.poise >= t.def.poise) { t.poise = 0; t.act = null; t.state = 'air'; t.va = 420; t.vx = dir * 200; t.downOnLand = true; }
-  } else if (armored && t === hero) {
+    if (t.poise >= poiseMax) { t.poise = 0; t.act = null; t.state = 'air'; t.va = 420; t.vx = dir * 200; t.downOnLand = true; }
+  } else if (armored && t.isHero) {
     t.flash = .12;
   } else if (hb.lift || t.alt > 0 || hb.down) {
     t.act = null; t.state = 'air'; t.va = hb.lift || (t.alt > 0 ? 420 : 320); t.vx = dir * Math.abs(kb) * (hb.lift ? .5 : 1); t.downOnLand = true;
   } else {
     t.act = null; t.state = 'hurt'; t.stun = hb.stun || .35; t.vx = kb < 0 ? (srcX - t.x) * 2.4 : dir * kb;
   }
-  if (hb.carry && t !== hero) { t.x = att.x + att.dir * (hb.x1 * .65); t.vx = 0; t.z += (att.z - t.z) * .4; }
-  if (t.charm > 0 && t !== hero) t.charm = 0;
+  if (hb.carry && !t.isHero) { t.x = att.x + att.dir * (hb.x1 * .65); t.vx = 0; t.z += (att.z - t.z) * .4; }
+  if (t.charm > 0 && !t.isHero) t.charm = 0;
   // juice
   const big = hb.big || dmg >= 16;
   hitstop = Math.max(hitstop, .045 + Math.min(.1, dmg / 300) + (big ? .05 : 0));
@@ -675,25 +696,26 @@ function applyHit(att, t, hb, srcX, opts = {}) {
   const hx = t.x - dir * t.bw * .25, hy = FLOOR + t.z - t.alt - t.bh * .6, ft = FXT[hb.fx];
   burst(hx, hy, 5 + Math.min(14, dmg), ft ? ft[1] : '#ffe27a');
   if (ft && gameClock - (t.lastPow || -9) > .14 && parts.filter(p => p.type === 'pow' && p.t < .3).length < 3) t.lastPow = gameClock, pow(hx, hy - 30, ft[0], ft[1], 30 + Math.min(30, dmg * 1.5));
-  pop(hx + dir * 46, hy + 26, String(Math.round(dmg)), t === hero ? '#ff8a8a' : '#fff', 22 + Math.min(20, dmg));
+  pop(hx + dir * 46, hy + 26, String(Math.round(dmg)), t.isHero ? '#ff8a8a' : '#fff', 22 + Math.min(20, dmg));
   impactFx(hb.fx, hx, hy, dir, dmg, big);
   big ? SFX.big() : SFX.hit();
-  if (t === hero) {
+  const by = att.isHero ? att : att.owner;   // which hero gets the credit (projectiles carry their thrower)
+  if (t.isHero) {
     const src = att.act ? att.act.id : (att.kind || hb.fx); DBG.taken[src] = Math.round((DBG.taken[src] || 0) + dmg);
-    SFX.hurt(); hero.gauge = Math.min(100, hero.gauge + (hero.evolved ? 0 : dmg * .5));
-  } else if (att === hero || att.team === 'hero') {
-    if (!hero.evolved) { const before = hero.gauge; hero.gauge = Math.min(100, hero.gauge + dmg * .7); if (before < 100 && hero.gauge >= 100) { pow(hero.x, FLOOR + hero.z - hero.bh - 50, '진화 준비!', '#ffd25e', 40); SFX.ready(); } }
-    hero.combo = hero.comboT > 0 ? hero.combo + 1 : 1; hero.comboT = 1.6; hero.best = Math.max(hero.best, hero.combo); if (stage) stage.best = Math.max(stage.best, hero.combo);
-    if (hero.combo >= 2 && hero.combo % 5 === 0) SFX.combo(hero.combo / 5);
-    score += Math.round(dmg * (1 + hero.combo * .05));
+    SFX.hurt(); t.gauge = Math.min(100, t.gauge + (t.evolved ? 0 : dmg * .5));
+  } else if (by && by.isHero) {
+    if (!by.evolved) { const before = by.gauge; by.gauge = Math.min(100, by.gauge + dmg * .7); if (before < 100 && by.gauge >= 100) { pow(by.x, FLOOR + by.z - by.bh - 50, '진화 준비!', '#ffd25e', 40); SFX.ready(); } }
+    by.combo = by.comboT > 0 ? by.combo + 1 : 1; by.comboT = 1.6; by.best = Math.max(by.best, by.combo); if (stage) stage.best = Math.max(stage.best, by.combo);
+    if (by.combo >= 2 && by.combo % 5 === 0) SFX.combo(by.combo / 5);
+    score += Math.round(dmg * (1 + by.combo * .05));
   }
   if (t.hp <= 0) kill(t, dir, att);
   return true;
 }
 function kill(t, dir, att) {
-  if (t === hero) {
-    t.hp = 0; t.state = 'air'; t.act = null; t.va = 520; t.vx = dir * 260; t.downOnLand = true; t.dead = true; t.deadT = 0;
-    slowmo = 1; SFX.ko(); return;
+  if (t.isHero) {
+    t.hp = 0; t.state = 'air'; t.act = null; t.va = 520; t.vx = dir * 260; t.downOnLand = true; t.dead = true; t.deadT = 0; t.falls++;
+    slowmo = duo() ? .5 : 1; SFX.ko(); return;
   }
   t.dead = true; t.act = null; t.state = 'air'; t.va = 560; t.vx = dir * 420; t.downOnLand = true; t.deadT = 0;
   score += t.def.score || 0;
@@ -720,14 +742,14 @@ function physics(a, dt) {
     if (a.alt <= 0) {
       a.alt = 0; a.va = 0;
       if (a.state === 'air') {
-        if (a.downOnLand) { a.state = 'down'; a.t = a.dead ? 99 : (a === hero ? .55 : .8); a.downOnLand = false; dust(a.x, FLOOR + a.z, 6); shake(.12, 5); a.vx *= .3; }
+        if (a.downOnLand) { a.state = 'down'; a.t = a.dead ? 99 : (a.isHero ? .55 : .8); a.downOnLand = false; dust(a.x, FLOOR + a.z, 6); shake(.12, 5); a.vx *= .3; }
         else a.state = 'idle';
       } else if (a.state === 'jump') { a.state = 'idle'; dust(a.x, FLOOR + a.z, 4); }
-      if (a === hero) hero.airUsed = false;
+      if (a.isHero) a.airUsed = false;
     }
   }
   a.x += a.vx * dt; a.z += a.vz * dt;
-  if (a.state !== 'walk' && a.state !== 'jump' && a !== hero) a.vz *= Math.pow(.001, dt);
+  if (a.state !== 'walk' && a.state !== 'jump' && !a.isHero) a.vz *= Math.pow(.001, dt);
   if (a.state === 'idle' || a.state === 'down' || a.state === 'hurt') a.vz = 0;
   a.z = clamp(a.z, 0, ZMAX);
   a.invul = Math.max(0, a.invul - dt); a.whiteT = Math.max(0, a.whiteT - dt); a.flash = Math.max(0, a.flash - dt);
@@ -735,20 +757,29 @@ function physics(a, dt) {
   if (a.trail > a.hp) a.trail = Math.max(a.hp, a.trail - a.maxHp * .4 * dt);
   if (a.charm > 0) { a.charm -= dt; if (Math.random() < .08) parts.push({ type:'heart', x: a.x + rand(-30, 30), y: FLOOR + a.z - a.bh - 10, vx: 0, vy: -60, life: .8, t: 0, r: 9 }); }
   // stay on screen while a zone is locked
-  if (a === hero) a.x = clamp(a.x, cam.x + 40, cam.x + W - 40);
-  else if (stage && !a.dead) {   // once an enemy has walked on screen it stays on screen
+  if (a.isHero) {   // two heroes may never drift more than a screen apart (nobody drags the other along)
+    a.x = clamp(a.x, cam.x + 40, cam.x + W - 40);
+    if (heroSpan && !a.out) a.x = clamp(a.x, heroSpan.lo, heroSpan.hi);
+  } else if (stage && !a.dead) {   // once an enemy has walked on screen it stays on screen
     const m = a.def.boss ? 30 + a.bw * .5 : 50, lo = cam.x + m, hi = cam.x + W - m;
     if (!a.entered && a.x > lo && a.x < hi) a.entered = true;
     if (a.entered) a.x = clamp(a.x, lo, hi);
   }
 }
 function tokensInUse() { return actors.filter(e => e.team === 'enemy' && e.act && !e.def.boss && !e.def.noToken).length; }
+const tokenMax = () => duo() ? 3 : 2;   // how many minions may swing at once
 function thinkEnemy(e, dt) {
   if (e.dead || e.act || !['idle', 'walk'].includes(e.state) || e.frozen) return;
   if (e.charm > 0) { e.state = 'idle'; e.vx = 0; return; }
   if (e.tiredT > 0) { e.tiredT -= dt; e.state = 'idle'; e.vx = 0; e.vz = 0; e.ai.cd -= dt; if (!e.tiredShown) { e.tiredShown = true; pop(e.x, FLOOR + e.z - e.bh - 30, '헥헥… (지금이야!)', '#8fd3ff', 30); } if (Math.random() < .05) parts.push({ type:'bubble', x: e.x + rand(-40, 40), y: FLOOR + e.z - e.bh * .8, vx: rand(-40, 40), vy: -80, life: .7, t: 0, r: 7 }); return; }
   e.tiredShown = false;
-  const def = e.def, tgt = def.ally ? actors.find(x => x.team === 'enemy' && !x.dead && x.def.boss) || actors.find(x => x.team === 'enemy' && !x.dead) : hero;
+  const def = e.def;
+  let tgt;
+  if (def.ally) tgt = actors.find(x => x.team === 'enemy' && !x.dead && x.def.boss) || actors.find(x => x.team === 'enemy' && !x.dead);
+  else {   // go after the nearest hero, re-checking every few seconds
+    if (!e.ai.tgt || e.ai.tgt.dead || (e.ai.rt = (e.ai.rt || 0) - dt) <= 0) { e.ai.tgt = nearestHero(e.x, e.z); e.ai.rt = rand(1.5, 3.5); }
+    tgt = e.ai.tgt;
+  }
   if (!tgt || tgt.dead) { e.state = 'idle'; e.vx = 0; e.vz = 0; return; }
   e.ai.cd -= dt;
   const dx = tgt.x - e.x, side = dx > 0 ? -1 : 1;
@@ -757,7 +788,7 @@ function thinkEnemy(e, dt) {
   const tx = tgt.x + side * want, tz = clamp(tgt.z + e.ai.zoff, 0, ZMAX);
   const ddx = tx - e.x, ddz = tz - e.z;
   const inRange = Math.abs(dx) <= def.range + tgt.bw * .5 && Math.abs(tgt.z - e.z) < 26;
-  if (inRange && e.ai.cd <= 0 && (def.boss || def.ally || def.noToken || tokensInUse() < 2)) {
+  if (inRange && e.ai.cd <= 0 && (def.boss || def.ally || def.noToken || tokensInUse() < tokenMax())) {
     let id = pick(def.atks);
     if (def.boss) id = bossPick(e, Math.abs(dx));
     e.vx = 0; e.vz = 0; e.startAct(id); e.ai.cd = def.cd + rand(0, def.boss ? .6 : 1.4); bossTired(e); return;
@@ -769,7 +800,7 @@ function thinkEnemy(e, dt) {
     e.vx = 0; e.vz = 0; e.startAct(bossPick(e, Math.abs(dx))); e.ai.cd = def.cd + rand(.2, .8); bossTired(e); return;
   }
   const close = Math.abs(ddx) < 14 && Math.abs(ddz) < 8;
-  const waitTurn = !def.boss && !def.ally && !def.noToken && tokensInUse() >= 2 && Math.abs(dx) < 260;
+  const waitTurn = !def.boss && !def.ally && !def.noToken && tokensInUse() >= tokenMax() && Math.abs(dx) < 260;
   if (close || waitTurn) { e.vx = 0; e.vz = 0; e.state = 'idle'; if (waitTurn) { e.vx = -Math.sign(dx) * 40; } return; }
   const sp = def.spd * (e.charmSlow || 1);
   const len = Math.hypot(ddx, ddz * 2) || 1;
@@ -814,29 +845,32 @@ const FXF = {
     }
   },
   flames(a) { a.flameT = .7; },
-  selfBoom(a) { explode(a.x, a.z, 130, 14, null, 'bomb'); a.hp = 0; a.dead = true; a.gone = true; },
+  selfBoom(a) { explode(a.x, a.z, 130, 20, null, 'bomb'); a.hp = 0; a.dead = true; a.gone = true; },
   suck(a) { a.suckT = 1.4; },
   suckTick(a, dt) {
-    if (!hero || hero.dead || hero.invul > 0) return;
-    const rel = (hero.x - a.x) * a.dir;
-    if (rel > 0 && rel < 520 && Math.abs(hero.z - a.z) < 90) { hero.x -= a.dir * 230 * dt; hero.z += Math.sign(a.z - hero.z) * 60 * dt; }
+    for (const h of heroes) {
+      if (h.dead || h.invul > 0) continue;
+      const rel = (h.x - a.x) * a.dir;
+      if (rel > 0 && rel < 520 && Math.abs(h.z - a.z) < 90) { h.x -= a.dir * 230 * dt; h.z += Math.sign(a.z - h.z) * 60 * dt; }
+    }
     if (Math.random() < .6) parts.push({ type:'dust', x: a.x + a.dir * rand(220, 480), y: FLOOR + a.z - rand(20, 160), vx: -a.dir * 600, vy: 0, life: .4, t: 0, r: rand(6, 12) });
   },
 };
-function explode(x, z, r, dmg, team, fx = 'bomb') {
+function explode(x, z, r, dmg, team, fx = 'bomb', owner = null) {
   parts.push({ type:'boom', x, y: FLOOR + z - 40, r, life: .45, t: 0, col: fx === 'clean' ? '#8fd3ff' : '#ffb36b' });
   ringFx(x, FLOOR + z, r * 1.2, '#fff', true); shake(.3, 10); SFX.boom();
   const hb = Hb(0, 0, -50, 400, dmg, { fx, kb: 260, down: true, big: true });
-  const victims = [...actors.filter(a => !a.dead && !a.def.ally && (team === null || a.team !== team)), ...(hero && team !== 'hero' ? [hero] : [])];
-  const src = { team: 'none', kind: 'explode-' + fx, dir: 1, evolved: false };
+  // heroes are actors too, so each victim is hit once (the old list named the hero twice)
+  const victims = actors.filter(a => !a.dead && !a.def.ally && (team === null || a.team !== team));
+  const src = { team: 'none', kind: 'explode-' + fx, dir: 1, evolved: false, owner };
   for (const t of victims) if (Math.abs(t.x - x) < r + t.bw / 2 && Math.abs(t.z - z) < r * .5) applyHit(src, t, hb, x);
 }
 
 // =================================================================== projectiles
 const SPAWN = {
-  oilwave(a) { projs.push({ kind:'oil', team:'hero', x: a.x + a.dir * 60, z: a.z, alt: 0, vx: a.dir * 760, vz: 0, va: 0, r: 70, h: 80, life: .8, t: 0, pierce: true,
+  oilwave(a) { projs.push({ kind:'oil', team:'hero', owner: a, x: a.x + a.dir * 60, z: a.z, alt: 0, vx: a.dir * 760, vz: 0, va: 0, r: 70, h: 80, life: .8, t: 0, pierce: true,
     hb: Hb(0, 0, 0, 120, 6, { fx:'heavy', kb:200, down:true }), onEnd: p => hazards.push({ x: p.x, z: p.z, w: 220, life: 6, t: 0 }) }); },
-  bigball(a) { projs.push({ kind:'bigball', team:'hero', x: a.x + a.dir * 90, z: a.z, alt: 140, vx: a.dir * 620, vz: 0, va: 300, grav: 1800, r: 60, h: 120, life: 2.6, t: 0, pierce: true, bounce: 4, multi: .3,
+  bigball(a) { projs.push({ kind:'bigball', team:'hero', owner: a, x: a.x + a.dir * 90, z: a.z, alt: 140, vx: a.dir * 620, vz: 0, va: 300, grav: 1800, r: 60, h: 120, life: 2.6, t: 0, pierce: true, bounce: 4, multi: .3,
     hb: Hb(0, 0, 0, 0, 22, { fx:'ball', lift:620, kb:220, down:true, big:true }) }); },
   nag(a) { projs.push({ kind:'nag', team:'enemy', x: a.x + a.dir * 60, z: a.z, alt: 100, vx: a.dir * 380, vz: 0, va: 0, r: 70, h: 54, life: 3, t: 0, text: pick(NAGS), size: 24, hb: Hb(0, 0, 0, 0, 10, { fx:'nag', kb:160, stun:.4 }) }); },
   bigNag(a) { const dad = a.def.dad; projs.push({ kind:'nag', team:'enemy', x: a.x + a.dir * 120, z: a.z, alt: 170, vx: a.dir * (dad ? 340 : 420), vz: 0, va: 0, r: 100, h: 70, life: 3.4, t: 0, text: pick(dad ? DADNAGS : NAGS), size: dad ? 34 : 28, hb: Hb(0, 0, 0, 0, dad ? 18 : 14, { fx:'nag', kb:220, down: dad }) }); },
@@ -845,13 +879,17 @@ const SPAWN = {
   shock(a) { projs.push({ kind:'shock', team:'enemy', x: a.x + a.dir * 140, z: a.z, alt: 0, vx: a.dir * 560, vz: 0, va: 0, r: 50, h: 150, life: 1.6, t: 0, pierce: true, hb: Hb(0, 0, 0, 0, 18, { fx:'shock', kb:220, down:true }) }); },
   papers(a) { for (const vz of [-120, 0, 120]) projs.push({ kind:'paper', team:'enemy', x: a.x + a.dir * 120, z: a.z, alt: 200, vx: a.dir * 460, vz, va: 80, grav: 300, r: 36, h: 50, life: 2.4, t: 0, hb: Hb(0, 0, 0, 0, 12, { fx:'paper', kb:140, stun:.4 }) }); },
   summonBooks(a) { for (const s of [-1, 1]) spawnEnemy('book', a.x + s * 220, clamp(a.z + s * 60, 0, ZMAX), true); pow(a.x, FLOOR + a.z - a.bh - 40, '숙제 추가!', '#7a4fb3', 40); },
-  facts(a) { const n = a.def.dad ? 4 : 3; for (let i = 0; i < n; i++) projs.push({ kind:'fact', team:'enemy', x: hero.x + (i - (n - 1) / 2) * 90, z: clamp(hero.z + rand(-40, 40), 0, ZMAX), alt: 900 + i * 160, vx: 0, vz: 0, va: 0, grav: 1500, r: 30, h: 50, life: 4, t: 0, explodeR: 90, dmg: 10 }); pow(a.x, FLOOR + a.z - a.bh - 40, '팩트 폭격!', '#ff6a4a', 40); },
-  bucket(a) {
-    const T = 1, sx = a.x + a.dir * 60, sa = 230, vx = (hero.x - sx) / T, va = (0 - sa + .5 * 1500 * T * T) / T;
-    projs.push({ kind:'bucket', team:'enemy', x: sx, z: a.z, alt: sa, vx, vz: (hero.z - a.z) / T, va, grav: 1500, r: 40, h: 70, life: 3, t: 0, explodeR: 160, dmg: 20, clean: true, tx: hero.x, tz: hero.z });
+  facts(a) {
+    const tg = bossTarget(a); if (!tg) return;
+    const n = a.def.dad ? 4 : 3; for (let i = 0; i < n; i++) projs.push({ kind:'fact', team:'enemy', x: tg.x + (i - (n - 1) / 2) * 90, z: clamp(tg.z + rand(-40, 40), 0, ZMAX), alt: 900 + i * 160, vx: 0, vz: 0, va: 0, grav: 1500, r: 30, h: 50, life: 4, t: 0, explodeR: 90, dmg: 14 }); pow(a.x, FLOOR + a.z - a.bh - 40, '팩트 폭격!', '#ff6a4a', 40);
   },
-  stompRing(a) { explode(a.x, a.z, 260, 18, 'enemy', 'shock'); },
-  quakeSmall(a) { ringFx(a.x, FLOOR + a.z, 150, '#ffd25e', true); explode(a.x, a.z, 120, 10, 'hero', 'heavy'); },
+  bucket(a) {
+    const tg = bossTarget(a); if (!tg) return;
+    const T = 1, sx = a.x + a.dir * 60, sa = 230, vx = (tg.x - sx) / T, va = (0 - sa + .5 * 1500 * T * T) / T;
+    projs.push({ kind:'bucket', team:'enemy', x: sx, z: a.z, alt: sa, vx, vz: (tg.z - a.z) / T, va, grav: 1500, r: 40, h: 70, life: 3, t: 0, explodeR: 160, dmg: 28, clean: true, tx: tg.x, tz: tg.z });
+  },
+  stompRing(a) { explode(a.x, a.z, 260, 25, 'enemy', 'shock'); },
+  quakeSmall(a) { ringFx(a.x, FLOOR + a.z, 150, '#ffd25e', true); explode(a.x, a.z, 120, 10, 'hero', 'heavy', a); },
 };
 function updateProjs(dt) {
   for (const p of projs) {
@@ -865,17 +903,19 @@ function updateProjs(dt) {
     if (p.t > p.life || p.x < cam.x - 400 || p.x > cam.x + W + 400) { p.dead = true; if (p.onEnd) p.onEnd(p); continue; }
     if (p.kind === 'fact' || p.kind === 'bucket') continue;
     // reflect with 꼬리 넘기기
-    if (p.team === 'enemy' && hero && hero.act && hero.act.def.reflect && Math.abs(p.x - hero.x) < 190 && Math.abs(p.z - hero.z) < 60) {
-      p.team = 'hero'; p.vx = -p.vx * 1.3; p.hb = Object.assign({}, p.hb, { dmg: p.hb.dmg * 2 }); pow(p.x, FLOOR + p.z - p.alt - 30, '넘기기!', '#e0475a', 34); continue;
+    const rf = p.team === 'enemy' && heroes.find(h => h.act && h.act.def.reflect && Math.abs(p.x - h.x) < 190 && Math.abs(p.z - h.z) < 60);
+    if (rf) {
+      p.team = 'hero'; p.owner = rf; p.vx = -p.vx * 1.3; p.hb = Object.assign({}, p.hb, { dmg: p.hb.dmg * 2 }); pow(p.x, FLOOR + p.z - p.alt - 30, '넘기기!', '#e0475a', 34); continue;
     }
     p.hits = p.hits || new Map();
-    const tgts = p.team === 'hero' ? actors.filter(e => e.team === 'enemy' && !e.dead) : hero && !hero.dead ? [hero] : [];
+    const tgts = p.team === 'hero' ? actors.filter(e => e.team === 'enemy' && !e.dead) : heroes.filter(h => !h.dead);
     for (const t of tgts) {
       if (Math.abs(t.z - p.z) > 36 || Math.abs(t.x - p.x) > p.r + t.bw / 2) continue;
       if (t.alt + t.bh < p.alt - p.h / 2 || t.alt > p.alt + p.h / 2) continue;
       const last = p.hits.get(t.id); if (last !== undefined && (!p.multi || gameClock - last < p.multi)) continue;
       p.hits.set(t.id, gameClock);
-      applyHit({ team: p.team, kind: p.kind, dir: Math.sign(p.vx) || 1, evolved: p.team === 'hero' && hero.evolved, x: p.x }, t, p.hb, p.x - p.vx * .05);
+      const own = p.team === 'hero' ? p.owner : null;
+      applyHit({ team: p.team, kind: p.kind, dir: Math.sign(p.vx) || 1, evolved: !!(own && own.evolved), owner: own, x: p.x }, t, p.hb, p.x - p.vx * .05);
       if (!p.pierce) { p.dead = true; burst(p.x, FLOOR + p.z - p.alt, 8, '#fff'); break; }
     }
   }
@@ -921,6 +961,7 @@ function drawProj(p) {
 
 // =================================================================== drawing actors
 function drawActor(a) {
+  if (a.out && a.deadT > 2.4) return;   // a hero with no revives left fades off the floor
   const base = FLOOR + a.z, y = base - a.alt, s = a.evolvedScale;
   const sh = Math.max(.45, 1 - a.alt / 500);
   ctx.fillStyle = 'rgba(52,48,58,.2)'; ctx.beginPath(); ctx.ellipse(a.x, base + 2, a.bw * .62 * sh, 11 * sh, 0, 0, 7); ctx.fill();
@@ -962,7 +1003,8 @@ function drawActor(a) {
     const k = s / RS;
     ctx.save();
     if (a.flash > 0 && Math.floor(a.flash * 30) % 2) ctx.globalAlpha = .6;
-    if (a.invul > 0 && a === hero && Math.floor(gameClock * 20) % 2) ctx.globalAlpha = .55;
+    if (a.invul > 0 && a.isHero && Math.floor(gameClock * 20) % 2) ctx.globalAlpha = .55;
+    if (a.out) ctx.globalAlpha = Math.max(0, 1 - a.deadT / 2.4);
     ctx.translate(a.x + ox * a.dir, y - pivot); ctx.scale(a.dir, 1); ctx.rotate(rot); ctx.translate(0, pivot); ctx.scale(sx, sy);
     if (a.armorT > 0 || (a.act && a.act.def.armor)) { ctx.shadowColor = '#ff9a3c'; ctx.shadowBlur = 24; }
     if (a.charm > 0) { ctx.shadowColor = '#ff8fb0'; ctx.shadowBlur = 20; }
@@ -987,6 +1029,12 @@ function drawActor(a) {
     ctx.fillStyle = OL; ctx.fillRect(bx - 2, by - 2, w + 4, 11); ctx.fillStyle = '#fff'; ctx.fillRect(bx, by, w * a.trail / a.maxHp, 7); ctx.fillStyle = '#ff6a4a'; ctx.fillRect(bx, by, w * Math.max(0, a.hp) / a.maxHp, 7);
   }
   if (a.def.ally) T(a.def.name, a.x, y - a.bh - 22, 20, '#ffd25e', { sw: 5 });
+  if (a.isHero && duo() && !a.out) {   // 1P / 2P tag; the one this device plays gets a pointer
+    const ty = y - a.bh - 34, mine = a.pi === NET.me;
+    rr(a.x - 27, ty - 16, 54, 32, 11); ctx.fillStyle = PCOL[a.pi]; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = OL; ctx.stroke();
+    T((a.pi + 1) + 'P', a.x, ty + 1, 21, '#fff', { sw: 0 });
+    if (mine) { ctx.beginPath(); ctx.moveTo(a.x - 9, ty + 17); ctx.lineTo(a.x + 9, ty + 17); ctx.lineTo(a.x, ty + 28); ctx.closePath(); ctx.fillStyle = PCOL[a.pi]; ctx.fill(); ctx.stroke(); }
+  }
 }
 function drawBeam(a) {
   const y = FLOOR + a.z - a.alt - a.bh * .58, x0 = a.x + a.dir * 70, len = 1100 * Math.min(1, (.6 - a.beamT) * 8 + .2), k = a.beamT / .6;
@@ -1030,13 +1078,18 @@ const STAGES = [
 ];
 const TIGER_EVENT = [['', '그런데 최악의 상황이 일어났다. 할머니 타이거와 할아버지 타이거가 나타난 것이다!'], ['할머니 타이거', '어이구, 우리 강아지들 많이 힘들지?'], ['', '…할머니와 할아버지는 우리 팀에 들어왔다!']];
 let stage = null, stageIdx = 0;
-function startStage(i) {
+const fallsSum = () => heroes.reduce((s, h) => s + h.falls, 0);
+function startStage(i, retry) {
   stageIdx = i; const S = STAGES[i];
-  stage = { S, zi: 0, wi: 0, locked: false, lockMin: 0, lockMax: W, clearT: 0, waveDelay: 0, active: false, done: false, banner: 2.4, tigers: false, goT: 0, time: 0, best: 0, falls0: hero.falls };
-  actors = [hero]; projs = []; hazards = []; items = []; parts = [];
-  Object.assign(hero, { x: 200, z: 120, alt: 0, va: 0, vx: 0, vz: 0, state: 'idle', act: null, dir: 1, dead: false });
+  stage = { S, idx: i, zi: 0, wi: 0, locked: false, lockMin: 0, lockMax: W, clearT: 0, waveDelay: 0, active: false, done: false, banner: 2.4, tigers: false, goT: 0, time: 0, best: 0, falls0: fallsSum() };
+  actors = [...heroes]; projs = []; hazards = []; items = []; parts = []; bossRef = null; heroSpan = null;
+  heroes.forEach((h, k) => {
+    Object.assign(h, { x: 200 - k * 70, z: duo() ? (k ? 175 : 85) : 120, alt: 0, va: 0, vx: 0, vz: 0, act: null, dir: 1 });
+    if (h.out) Object.assign(h, { dead: true, state: 'down', t: 99, deadT: 9 });
+    else { if (h.dead) Object.assign(h, { hp: h.maxHp, trail: h.maxHp }); Object.assign(h, { state: 'idle', dead: false }); }
+  });
   cam.x = 0; Object.assign(cam, { z: 1, tz: 1, tfx: null, tfy: null, hold: 0 });
-  openDialog(S.intro, () => enterZone(0));
+  if (retry) enterZone(0); else openDialog(S.intro, () => enterZone(0));
 }
 function enterZone(zi) {
   stage.zi = zi; stage.wi = 0; stage.locked = true; stage.active = true;
@@ -1044,11 +1097,16 @@ function enterZone(zi) {
 }
 function spawnEnemy(t, x, z, fromSummon) {
   const def = ENEMIES[t], e = new Actor(def, x, z, def.ally ? 'ally' : 'enemy');
-  e.dir = x < hero.x ? 1 : -1;
+  e.tk = t; e.dir = heroes[0] && x < heroes[0].x ? 1 : -1;
+  if (duo() && def.boss) { e.hp = e.maxHp = e.trail = Math.round(def.hp * 1.6); e.poiseMul = 1.3; }   // two heroes: tougher bosses
   if (fromSummon) { e.state = 'air'; e.va = 400; e.downOnLand = false; }
   actors.push(e); return e;
 }
 function spawnWave(list) {
+  if (duo()) {   // two heroes: minions keep their HP but come in bigger groups
+    const mins = list.filter(x => typeof x === 'string');
+    list = [...list, ...mins.slice(0, Math.ceil(mins.length / 2))];
+  }
   let n = 0;
   for (const item of list) {
     const t = typeof item === 'string' ? item : item.t, side = n % 2 ? -1 : 1;
@@ -1073,7 +1131,7 @@ function updateStage(dt) {
           stage.locked = false; bossRef = null; Music.want = S.music;
           if (stage.zi >= S.zones.length - 1) {
             stage.done = true; stage.clearT = 0; SFX.bell();
-            const falls = hero.falls - stage.falls0, r = (falls === 0 ? 2 : falls <= 2 ? 1 : 0) + (stage.best >= 15 ? 1 : 0) + (stage.time < 170 ? 1 : 0);
+            const falls = fallsSum() - stage.falls0, r = (falls === 0 ? 2 : falls <= 2 ? 1 : 0) + (stage.best >= 15 ? 1 : 0) + (stage.time < 170 ? 1 : 0);
             stage.rank = r >= 4 ? 'S' : r === 3 ? 'A' : r === 2 ? 'B' : 'C'; stage.falls = falls;
             stage.bonus = { S: 5000, A: 3000, B: 1500, C: 500 }[stage.rank]; score += stage.bonus;
           }
@@ -1089,7 +1147,7 @@ function updateStage(dt) {
   } else if (!stage.done) {
     stage.goT = Math.max(0, stage.goT - dt);
     const next = stage.zi + 1;
-    if (hero.x > next * W + 260) enterZone(next);
+    if (heroes.some(h => !h.out && h.x > next * W + 260)) enterZone(next);
   }
 }
 
@@ -1145,13 +1203,14 @@ function drawSuperFront() {
 }
 
 // =================================================================== scenes
-let scene = 'title', menuSel = 0, sel = 0, dialog = null, paused = false, pauseSel = 0, heroId = 'first', lastFrameScene = '';
+let scene = 'title', menuSel = 0, sel = 0, dialog = null, paused = false, pauseSel = 0, myPick = null, toast = null, lobbySel = 0, joinCode = '';
+function say(text) { toast = { text, t: 3.2 }; }
 function openDialog(lines, then) { dialog = { lines, i: 0, t: 0, then }; }
 const PORTRAIT = { '엄마 고질라':'mom_idle', '아빠 고질라':'dad_idle', '청소기 대장':'vacuum_idle', '숙제 대마왕':'bookking_idle', '할머니 타이거':'gma_idle', '할아버지 타이거':'gpa_idle' };
 function stepDialog(dt) {
   const d = dialog; d.t += dt;
   const line = d.lines[d.i], shown = Math.min(line[1].length, Math.floor(d.t * 30));
-  const adv = menuKey.ok() || pressed.has('Enter') || touchP.has('J') || d.tap || (bot.on && d.t > .3);
+  const adv = menuKey.ok() || pressed.has('Enter') || touchP.has('J') || d.tap || (bot.on && d.t > .3) || netOk();
   d.tap = false;
   if (adv) { if (shown < line[1].length) d.t = 99; else { d.i++; d.t = 0; SFX.select(); if (d.i >= d.lines.length) { const fn = d.then; dialog = null; fn && fn(); } } }
 }
@@ -1159,7 +1218,7 @@ function drawDialog() {
   const d = dialog, line = d.lines[d.i], shown = Math.min(line[1].length, Math.floor(d.t * 30));
   ui.push({ x: 0, y: 0, w: W, h: H, fn: () => { if (dialog) dialog.tap = true; } });
   ctx.fillStyle = 'rgba(30,24,40,.35)'; ctx.fillRect(0, 0, W, H);
-  const pk = PORTRAIT[line[0]] || (hero ? hero.key('idle') : null);
+  const pk = PORTRAIT[line[0]] || (LH() ? LH().key('idle') : null);
   if (pk && SPR[pk]) { const m = SPR[pk], sc = Math.min(1.1, 300 / (m.h / RS)); sprite(pk, 170, 700, sc * 1.0); }
   rr(300, 520, 940, 170, 26); ctx.fillStyle = 'rgba(255,250,240,.97)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = OL; ctx.stroke();
   if (line[0]) { const w = 40 + line[0].length * 28; rr(330, 492, w, 52, 20); ctx.fillStyle = line[0] === '도움말' ? '#8fd3ff' : '#ffd25e'; ctx.fill(); ctx.lineWidth = 4; ctx.stroke(); T(line[0], 330 + w / 2, 520, 28, OL, { sw: 0 }); }
@@ -1179,10 +1238,12 @@ function drawRoomTitle(dim) {
   if (img.complete) ctx.drawImage(img, 900, 0, 1280, 720, 0, 0, W, H);
   ctx.fillStyle = `rgba(30,24,40,${dim})`; ctx.fillRect(0, 0, W, H);
 }
-const TITLE_ITEMS = [['모험 시작!', 'start'], ['조작법', 'howto']];
+const TITLE_ITEMS = NET_OK ? [['혼자 모험', 'start'], ['둘이 모험 (기기 2대)', 'duo'], ['조작법', 'howto']] : [['모험 시작!', 'start'], ['조작법', 'howto']];
 function sceneTitle() {
   Music.want = 'title';
-  if (menuKey.up() || menuKey.down()) { menuSel = 1 - menuSel; SFX.select(); }
+  const n = TITLE_ITEMS.length;
+  if (menuKey.up()) { menuSel = (menuSel + n - 1) % n; SFX.select(); }
+  if (menuKey.down()) { menuSel = (menuSel + 1) % n; SFX.select(); }
   if (menuKey.ok()) choose(TITLE_ITEMS[menuSel][1]);
   drawRoomTitle(.15);
   if (coverImg.complete) {
@@ -1194,10 +1255,16 @@ function sceneTitle() {
   T('엄마 고질라', 900, 130, 92, '#ffd25e', { sw: 12 });
   T('대모험', 900, 228, 76, '#ff8a4c', { sw: 11 });
   T('쫄병을 무찌르고 엄마·아빠 고질라에게 도전!', 900, 296, 26, '#fff', { hand: true, sw: 6 });
-  TITLE_ITEMS.forEach(([lab, act], i) => button(lab, 690, 360 + i * 92, 420, 72, i === menuSel, () => { menuSel = i; choose(act); }));
+  const gap = n > 2 ? 84 : 92, bh = n > 2 ? 68 : 72;
+  TITLE_ITEMS.forEach(([lab, act], i) => button(lab, 690, 350 + i * gap, 420, bh, i === menuSel, () => { menuSel = i; choose(act); }, n > 2 ? 32 : 34));
   T('원작: 동화책 『엄마 고질라 1』', 900, 690, 22, '#fff', { hand: true, sw: 5 });
 }
-function choose(act) { SFX.select(); if (act === 'howto') scene = 'howto'; else { scene = 'select'; sel = 0; } }
+function choose(act) {
+  SFX.select();
+  if (act === 'howto') scene = 'howto';
+  else if (act === 'duo') { scene = 'lobby'; lobbySel = 0; netPrep().catch(() => {}); }
+  else { scene = 'select'; sel = 0; }
+}
 function sceneHowto() {
   if (menuKey.ok() || menuKey.back()) scene = 'title';
   drawRoomTitle(.55);
@@ -1215,16 +1282,20 @@ function sceneHowto() {
 const SIBS = ['first', 'second', 'third'];
 function sceneSelect() {
   Music.want = 'title';
-  if (menuKey.back()) { scene = 'title'; return; }
-  if (menuKey.left()) { sel = (sel + 2) % 3; SFX.select(); }
-  if (menuKey.right()) { sel = (sel + 1) % 3; SFX.select(); }
-  if (menuKey.ok()) { beginGame(SIBS[sel]); return; }
+  const net = !!NET.role, me = NET.me;
+  if (menuKey.back()) { if (net) netLeave(); else scene = 'title'; return; }
+  if (menuKey.left()) { sel = (sel + 2) % 3; myPick = null; SFX.select(); }
+  if (menuKey.right()) { sel = (sel + 1) % 3; myPick = null; SFX.select(); }
+  if (menuKey.ok()) { if (!net) { beginGame(SIBS[sel]); return; } myPick = SIBS[sel]; SFX.select(); }
+  // the other player's cursor and choice (host: from the guest's messages, guest: from the host's)
+  const other = !net ? null : NET.role === 'host' ? { sel: NET.rsel.sel, pick: NET.rsel.rd === NET.rd ? NET.rsel.pick : null } : NET.hsel;
+  if (NET.role === 'host' && myPick && other.pick) { beginGame([myPick, other.pick]); return; }
   drawRoomTitle(.45);
-  T('누구로 모험할까?', 640, 62, 46, '#ffd25e', { sw: 9 });
+  T(net ? `누구로 모험할까? (나는 ${me + 1}P)` : '누구로 모험할까?', 640, 58, 46, '#ffd25e', { sw: 9 });
   SIBS.forEach((id, i) => {
     const d = HEROES[id], x = 105 + i * 370, y = 112, w = 330, h = 480, on = i === sel;
     rr(x + 5, y + 7, w, h, 22); ctx.fillStyle = 'rgba(52,48,58,.25)'; ctx.fill();
-    rr(x, y, w, h, 22); ctx.fillStyle = on ? '#fff6cf' : '#fffaf0'; ctx.fill(); ctx.lineWidth = on ? 7 : 4; ctx.strokeStyle = on ? '#ff8a4c' : OL; ctx.stroke();
+    rr(x, y, w, h, 22); ctx.fillStyle = on ? '#fff6cf' : '#fffaf0'; ctx.fill(); ctx.lineWidth = on ? 7 : 4; ctx.strokeStyle = on ? PCOL[me] : OL; ctx.stroke();
     ctx.save(); rr(x, y, w, h, 22); ctx.clip(); ctx.fillStyle = d.col; ctx.globalAlpha = .25; ctx.fillRect(x, y, w, h * .62); ctx.globalAlpha = 1;
     const pose = on ? (Math.floor(performance.now() / 380) % 4 === 0 ? 'c1b' : Math.floor(performance.now() / 380) % 4 === 2 ? 'c3b' : 'idle') : 'idle';
     sprite(`${d.pre}_${pose}`, x + w / 2, y + h * .6, d.sc * 1.25 * (on ? 1.04 : 1)); ctx.restore();
@@ -1232,17 +1303,34 @@ function sceneSelect() {
     ctx.font = '700 20px "Gaegu", sans-serif'; const bw = ctx.measureText(d.blurb).width;
     T(d.blurb, x + w / 2, y + h * .8, Math.min(20, 20 * (w - 24) / bw), OL, { hand: true, sw: 0 });
     T('체력 ' + '★'.repeat(Math.round(d.hp / 70)) + '  속도 ' + '★'.repeat(Math.round(d.spd / 80)), x + w / 2, y + h * .9, 18, '#6f6a76', { hand: true, sw: 0 });
-    ui.push({ x, y, w, h, fn: () => { if (sel === i) beginGame(id); else sel = i; } });
+    if (net) {   // who is pointing at this card, and who has locked it in
+      const tags = []; if (on) tags.push(me); if (other && other.sel === i) tags.push(1 - me); tags.sort();
+      tags.forEach((p, k) => { const bx = x + w / 2 + (k - (tags.length - 1) / 2) * 100; rr(bx - 46, y - 24, 92, 40, 14); ctx.fillStyle = PCOL[p]; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = OL; ctx.stroke(); T(`${p + 1}P${p === me ? ' 나' : ''}`, bx, y - 3, 23, '#fff', { sw: 0 }); });
+      const picks = me === 0 ? [myPick, other.pick] : [other.pick, myPick];
+      picks.forEach((pk, p) => { if (pk !== id) return; ctx.save(); ctx.translate(x + w / 2 + (p ? 52 : -52), y + h * .4); ctx.rotate(p ? .14 : -.14); rr(-74, -30, 148, 60, 14); ctx.fillStyle = PCOL[p]; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.stroke(); T(`${p + 1}P 준비!`, 0, 2, 28, '#fff', { sw: 5 }); ctx.restore(); });
+    }
+    ui.push({ x, y, w, h, fn: () => { if (sel === i) { if (net) myPick = id; else beginGame(id); } else { sel = i; myPick = null; } } });
   });
-  T('◀ ▶ 로 고르고 J / 엔터, 또는 카드를 두 번 탭', 640, 630, 24, '#fff', { hand: true, sw: 5 });
-  button('뒤로', 40, 648, 140, 54, false, () => { scene = 'title'; }, 26);
+  const hint = !net ? '◀ ▶ 로 고르고 J / 엔터, 또는 카드를 두 번 탭' : !myPick ? '고른 카드를 한 번 더 탭(J)하면 준비 완료!' : !other.pick ? '친구가 고르는 중…' : '출발!';
+  T(hint, 640, 630, 26, '#fff', { hand: true, sw: 5 });
+  button(net ? '나가기' : '뒤로', 40, 648, 140, 54, false, () => { if (net) netLeave(); else scene = 'title'; }, 26);
 }
-function beginGame(id) {
-  heroId = id; hero = makeHero(id); score = 0; scene = 'play'; paused = false; SFX.select();
+function beginGame(ids) {
+  if (typeof ids === 'string') ids = [ids];
+  heroes = ids.map((id, i) => makeHero(id, i));
+  if (NET.role === 'host' && heroes[1]) heroes[1].remote = true;
+  score = 0; scene = 'play'; paused = false; gameOver = null; SFX.select();
   superFX = null; hitstop = 0; slowmo = 0; flashA = 0; drawPowLater = null; bossRef = null; dialog = null; gameClock = 0;
   startStage(0);
 }
 function scenePlay(dt) {
+  if (NET.role === 'guest') guestStep(dt); else simPlay(dt);
+  drawPlay(dt);
+  if (NET.role === 'host') for (const p of parts) p._s = 1;   // sparks made while drawing stay on this screen
+}
+// the authoritative game step (solo, or the host of a two-device game)
+function simPlay(dt) {
+  NET.cap = NET.role === 'host';
   if (menuKey.back() && !paused && !dialog) { paused = true; pauseSel = 0; pressed.clear(); }
   if (!paused && !dialog) {
     if (superFX) stepSuper(dt);
@@ -1253,20 +1341,10 @@ function scenePlay(dt) {
       else stepWorld(sdt);
     }
   } else if (dialog && !paused) { stepDialog(dt); updateParts(dt * .3); }
-  flashA = Math.max(0, flashA - dt * 2.2);
-  Music.want = bossRef && !bossRef.dead ? 'boss' : (stage ? stage.S.music : 'battle');
-  drawWorld(dt);
-  drawHUD();
-  if (superFX) drawSuperFront();
-  if (flashA > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, flashA)})`; ctx.fillRect(0, 0, W, H); }
-  if (drawPowLater && drawPowLater.t > 0) { drawPowLater.t -= dt; drawPow(drawPowLater.text, 640, 300, 150, '#ff6a4a', -.05, 2 - Math.min(1, (1.6 - drawPowLater.t) * 3)); }
-  if (stage && stage.banner > 0 && !dialog) { const k = Math.min(1, stage.banner, (2.4 - stage.banner) * 3); ctx.save(); ctx.globalAlpha = k; T(stage.S.name, 640, 330, 70, '#ffd25e', { sw: 11 }); ctx.restore(); }
-  if (stage && stage.goT > 0 && Math.floor(stage.goT * 3) % 2 === 0) { T('GO ▶', 1130, 330, 70, '#ff8a4c', { sw: 10 }); }
+  if (drawPowLater && drawPowLater.t > 0) drawPowLater.t -= dt;
   if (stage && stage.done) {
     stage.clearT += dt;
-    if (stage.clearT < 1.1) T(stageIdx === STAGES.length - 1 ? '대승리!' : '스테이지 클리어!', 640, 300, 90 * Math.min(1, .6 + stage.clearT * 3), '#ffd25e', { sw: 13 });
-    else drawResult();
-    const go = stage.clearT > 2.4 && (menuKey.ok() || stage.tapGo || stage.clearT > 8 || (bot.on && stage.clearT > 3));
+    const go = stage.clearT > 2.4 && (menuKey.ok() || stage.tapGo || stage.clearT > 8 || (bot.on && stage.clearT > 3) || netOk());
     stage.tapGo = false;
     if (go && !dialog) {
       stage.done = false; stage.clearT = -99;
@@ -1274,66 +1352,145 @@ function scenePlay(dt) {
       else openDialog(STAGES[stageIdx].ending, () => { scene = 'ending'; endT = 0; });
     }
   }
-  if (hero && hero.dead) {
-    hero.deadT += dt;
-    if (hero.deadT > 1.6) {
-      T('다시 일어나라!', 640, 300, 80, '#ff8a4c', { sw: 12 });
-      if (hero.deadT > 2.8) { Object.assign(hero, { dead: false, hp: hero.maxHp, trail: hero.maxHp, state: 'idle', invul: 2.5, deadT: 0 }); hero.falls++; ringFx(hero.x, FLOOR + hero.z - 100, 200, '#ffd25e'); SFX.heal(); }
-    }
+  // knocked-out heroes: solo always gets back up; two players each have 2 revives, then sit out
+  if (!paused) for (const h of heroes) {
+    if (!h.dead) continue;
+    h.deadT += dt;
+    if (h.out) continue;
+    if (!duo() || h.lives > 0) {
+      if (h.deadT > 2.8) {
+        if (duo()) h.lives--;
+        Object.assign(h, { dead: false, hp: h.maxHp, trail: h.maxHp, state: 'idle', invul: 2.5, deadT: 0 });
+        ringFx(h.x, FLOOR + h.z - 100, 200, '#ffd25e'); SFX.heal();
+        if (duo()) pop(h.x, FLOOR + h.z - h.bh - 40, h.lives ? `부활! (남은 부활 ${h.lives}번)` : '부활! (마지막)', '#ffd25e', 30);
+      }
+    } else if (h.deadT > 2.8) { h.out = true; h.deadT = 0; pop(h.x, FLOOR + h.z - 120, `${h.pi + 1}P 탈락…`, '#c6c0cc', 36); }
   }
+  if (duo() && !gameOver && heroes.every(h => h.out)) gameOver = { t: 0 };
+  if (gameOver) gameOver.t += dt;
+  NET.cap = false;
+  if (NET.role === 'host') netCollect();
+}
+// everything drawn during play; the guest's copy of the world comes from the host's snapshots
+function drawPlay(dt) {
+  flashA = Math.max(0, flashA - dt * 2.2);
+  Music.want = bossRef && !bossRef.dead ? 'boss' : (stage ? stage.S.music : 'battle');
+  drawWorld(dt);
+  drawHUD();
+  if (superFX) drawSuperFront();
+  if (flashA > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, flashA)})`; ctx.fillRect(0, 0, W, H); }
+  if (drawPowLater && drawPowLater.t > 0) drawPow(drawPowLater.text, 640, 300, 150, '#ff6a4a', -.05, 2 - Math.min(1, (1.6 - drawPowLater.t) * 3));
+  if (stage && stage.banner > 0 && !dialog) { const k = Math.min(1, stage.banner, (2.4 - stage.banner) * 3); ctx.save(); ctx.globalAlpha = k; T(stage.S.name, 640, 330, 70, '#ffd25e', { sw: 11 }); ctx.restore(); }
+  if (stage && stage.goT > 0 && Math.floor(stage.goT * 3) % 2 === 0) { T('GO ▶', 1130, 330, 70, '#ff8a4c', { sw: 10 }); }
+  if (stage && stage.done) {
+    if (stage.clearT < 1.1) T(stageIdx === STAGES.length - 1 ? '대승리!' : '스테이지 클리어!', 640, 300, 90 * Math.min(1, .6 + Math.max(0, stage.clearT) * 3), '#ffd25e', { sw: 13 });
+    else drawResult();
+  }
+  heroes.forEach((h, i) => {
+    if (!h.dead || h.out || h.deadT <= 1.6 || gameOver) return;
+    if (!duo()) T('다시 일어나라!', 640, 300, 80, '#ff8a4c', { sw: 12 });
+    else T(h.lives > 0 ? `${h.pi + 1}P 다시 일어나라!` : `${h.pi + 1}P 마지막이었어…`, 640, 260 + i * 80, 58, PCOL[h.pi], { sw: 10 });
+  });
+  if (gameOver) drawGameOver();
   if (dialog) drawDialog();
   if (paused) {
     ctx.fillStyle = 'rgba(30,24,40,.55)'; ctx.fillRect(0, 0, W, H);
     T('잠깐 멈춤', 640, 220, 80, '#ffd25e', { sw: 12 });
-    const its = [['계속하기', () => { paused = false; }], ['처음으로', () => { paused = false; scene = 'title'; }]];
+    const its = [['계속하기', 'resume'], [menuLabel(), 'menu']];
     if (menuKey.up() || menuKey.down()) pauseSel = 1 - pauseSel;
-    if (menuKey.ok()) its[pauseSel][1]();
-    its.forEach(([l, fn], i) => button(l, 440, 300 + i * 90, 400, 70, i === pauseSel, fn));
-  } else if (!dialog) button('멈춤', 1162, 12, 100, 44, false, () => { paused = true; pauseSel = 0; }, 24);
+    if (menuKey.ok()) uiAct(its[pauseSel][1]);
+    its.forEach(([l, a], i) => button(l, 440, 300 + i * 90, 400, 70, i === pauseSel, () => uiAct(a)));
+  } else if (!dialog && !gameOver) button('멈춤', 1162, 12, 100, 44, false, () => uiAct('pause'), 24);
+  if (NET.role === 'guest' && performance.now() - NET.lastRecv > 2500) {
+    ctx.fillStyle = 'rgba(30,24,40,.5)'; ctx.fillRect(0, 0, W, H);
+    T('방장 기기를 기다리는 중…', 640, 330, 48, '#fff', { sw: 8 });
+  }
+}
+function drawGameOver() {
+  const k = Math.min(1, gameOver.t / .6);
+  ctx.fillStyle = `rgba(30,24,40,${.6 * k})`; ctx.fillRect(0, 0, W, H);
+  T('게임 오버', 640, 230, 110 * (1.5 - .5 * k), '#ff6a4a', { sw: 15 });
+  if (gameOver.t < 1.2) return;
+  T('둘 다 쓰러졌어요… 이 스테이지를 처음부터 다시 해 볼까요?', 640, 330, 32, '#fff', { hand: true, sw: 6 });
+  if (menuKey.ok()) uiAct('retry');
+  button('다시 도전!', 330, 400, 290, 80, true, () => uiAct('retry'), 34);
+  button(menuLabel(), 660, 400, 290, 80, false, () => uiAct('menu'), 28);
+}
+const menuLabel = () => NET.role ? '캐릭터 다시 고르기' : '처음으로';
+// menu actions: the host (or solo player) does them, a guest asks the host
+function uiAct(a) { if (NET.role === 'guest') { netSend({ t: 'u', a }); SFX.select(); return; } runUi(a); }
+function runUi(a) {
+  if (a === 'pause') { if (scene === 'play' && !gameOver) { paused = true; pauseSel = 0; } }
+  else if (a === 'resume') paused = false;
+  else if (a === 'menu') { if (scene === 'play') leaveToMenu(); }
+  else if (a === 'retry') { if (gameOver) retryStage(); }
+  else if (a === 'again') { if (scene === 'ending') leaveToMenu(); }
+}
+function leaveToMenu() {
+  gameOver = null; paused = false; dialog = null; superFX = null;
+  if (NET.role === 'host' && NET.connected) { scene = 'select'; myPick = null; NET.rd++; NET.rsel = { sel: 0, pick: null, rd: -1 }; heroes = []; actors = []; stage = null; bossRef = null; }
+  else scene = 'title';
+}
+function retryStage() {
+  gameOver = null;
+  for (const h of heroes) if (!h.left) Object.assign(h, { out: false, dead: false, lives: 2, hp: h.maxHp, trail: h.maxHp, deadT: 0, state: 'idle', evolved: false, evoT: 0, gauge: 0, invul: 2 });
+  startStage(stageIdx, true);
 }
 function stepWorld(dt) {
   gameClock += dt;
   if (stage && !stage.done && !dialog) stage.time += dt;
-  if (hero) updateHero(hero, dt);
+  const live = heroes.filter(h => !h.out);
+  heroSpan = live.length > 1 ? { lo: Math.max(...live.map(h => h.x)) - (W - 80), hi: Math.min(...live.map(h => h.x)) + (W - 80) } : null;
+  for (const h of heroes) updateHero(h, dt);
   for (const a of actors) {
-    if (a !== hero) thinkEnemy(a, dt);
+    if (!a.isHero) thinkEnemy(a, dt);
     if (a.act) runAct(a, dt);
     physics(a, dt);
     a.beamT = Math.max(0, (a.beamT || 0) - dt); a.tornadoT = Math.max(0, (a.tornadoT || 0) - dt); a.flameT = Math.max(0, (a.flameT || 0) - dt);
     a.speedT = Math.max(0, (a.speedT || 0) - dt); a.gatherT = Math.max(0, (a.gatherT || 0) - dt);
-    if (a.dead && a !== hero) { a.deadT += dt; if (a.state === 'down' && a.deadT > 1.2) a.gone = true; }
+    if (a.dead && !a.isHero) { a.deadT += dt; if (a.state === 'down' && a.deadT > 1.2) a.gone = true; }
   }
   // oil slicks make minions slip
   for (const hz of hazards) { hz.t += dt; for (const e of actors) if (e.team === 'enemy' && !e.dead && !e.def.boss && e.alt === 0 && e.state !== 'down' && e.state !== 'air' && Math.abs(e.x - hz.x) < hz.w / 2 && Math.abs(e.z - hz.z) < 34) { e.act = null; e.state = 'air'; e.va = 300; e.vx = (e.dir || 1) * 120; e.downOnLand = true; e.hp -= 5; pow(e.x, FLOOR + e.z - e.bh - 20, '미끄덩!', '#ffd25e', 32); SFX.slip(); } }
   hazards = hazards.filter(h => h.t < h.life);
   // items
-  for (const it of items) { it.t += dt; if (hero && !hero.dead && Math.abs(it.x - hero.x) < 50 && Math.abs(it.z - hero.z) < 36) { it.got = true; const v = it.kind === 'apple' ? 50 : 80; hero.hp = Math.min(hero.maxHp, hero.hp + v); pop(hero.x, FLOOR + hero.z - hero.bh - 20, `+${v}`, '#7ee08a', 36); SFX.heal(); } }
+  for (const it of items) {
+    it.t += dt;
+    const h = heroes.find(h => !h.dead && Math.abs(it.x - h.x) < 50 && Math.abs(it.z - h.z) < 36);
+    if (h) { it.got = true; const v = it.kind === 'apple' ? 50 : 80; h.hp = Math.min(h.maxHp, h.hp + v); pop(h.x, FLOOR + h.z - h.bh - 20, `+${v}`, '#7ee08a', 36); SFX.heal(); }
+  }
   items = items.filter(i => !i.got && i.t < 14);
   actors = actors.filter(a => !a.gone);
   // bodies push each other apart a little so nobody hides inside a boss
-  if (hero && !hero.dead) for (const e of actors) {
-    if (e === hero || e.dead || e.def.ally || e.alt > 30 || hero.alt > 30 || Math.abs(e.z - hero.z) > 30) continue;
-    const min = (e.bw + hero.bw) * (e.def.boss ? .42 : .3), d = hero.x - e.x;
-    if (Math.abs(d) < min) { const push = (min - Math.abs(d)) * Math.min(1, dt * 12) * (Math.sign(d) || 1); if (e.def.boss) hero.x += push; else { hero.x += push * .4; e.x -= push * .6; } }
+  for (const h of heroes) {
+    if (h.dead) continue;
+    for (const e of actors) {
+      if (e.isHero || e.dead || e.def.ally || e.alt > 30 || h.alt > 30 || Math.abs(e.z - h.z) > 30) continue;
+      const min = (e.bw + h.bw) * (e.def.boss ? .42 : .3), d = h.x - e.x;
+      if (Math.abs(d) < min) { const push = (min - Math.abs(d)) * Math.min(1, dt * 12) * (Math.sign(d) || 1); if (e.def.boss) h.x += push; else { h.x += push * .4; e.x -= push * .6; } }
+    }
   }
   updateProjs(dt); updateParts(dt); updateStage(dt);
-  // camera follows the hero inside the current lock
-  if (stage) {
+  // camera follows the hero (two heroes: the middle of them) inside the current lock
+  if (stage && live.length) {
     const minX = stage.locked ? stage.lockMin : 0, maxX = (stage.locked ? stage.lockMax : stage.S.zones.length * W) - W;
-    const target = clamp(hero.x - W * .42, minX, Math.max(minX, maxX));
+    const mx = live.reduce((s, h) => s + h.x, 0) / live.length;
+    const target = clamp(mx - W * (live.length > 1 ? .5 : .42), minX, Math.max(minX, maxX));
     cam.x += (target - cam.x) * Math.min(1, dt * 6);
   }
 }
 function drawWorld(dt) {
   const S = stage ? stage.S : STAGES[0];
-  // camera zoom (supers, boss KOs)
-  if (superFX) { cam.tz = 1.15; cam.tfx = superFX.f.x; cam.tfy = FLOOR + superFX.f.z - 150; }
-  else if (cam.hold > 0) cam.hold -= dt; else { cam.tz = 1; cam.tfx = null; }
-  const ease = 1 - Math.pow(.0005, dt);
-  cam.z += (cam.tz - cam.z) * ease;
-  const cxT = cam.tfx === null ? cam.x + W / 2 : cam.tfx, cyT = cam.tfx === null ? H / 2 : cam.tfy;
-  cam.fx += (cxT - cam.fx) * ease; cam.fy += (cyT - cam.fy) * ease;
-  if (cam.tfx === null && Math.abs(cam.z - 1) < .01) { cam.fx = cam.x + W / 2; cam.fy = H / 2; }
+  // camera zoom (supers, boss KOs); a guest copies the host's camera instead
+  if (NET.role !== 'guest') {
+    if (superFX) { cam.tz = 1.15; cam.tfx = superFX.f.x; cam.tfy = FLOOR + superFX.f.z - 150; }
+    else if (cam.hold > 0) cam.hold -= dt; else { cam.tz = 1; cam.tfx = null; }
+    const ease = 1 - Math.pow(.0005, dt);
+    cam.z += (cam.tz - cam.z) * ease;
+    const cxT = cam.tfx === null ? cam.x + W / 2 : cam.tfx, cyT = cam.tfx === null ? H / 2 : cam.tfy;
+    cam.fx += (cxT - cam.fx) * ease; cam.fy += (cyT - cam.fy) * ease;
+    if (cam.tfx === null && Math.abs(cam.z - 1) < .01) { cam.fx = cam.x + W / 2; cam.fy = H / 2; }
+  }
   const hw = W / 2 / cam.z, hh = H / 2 / cam.z;
   const cx = clamp(cam.fx, cam.x + hw, cam.x + W - hw), cy = clamp(cam.fy, hh, H - hh);
   ctx.save();
@@ -1346,13 +1503,14 @@ function drawWorld(dt) {
   for (const hz of hazards) { ctx.save(); ctx.globalAlpha = Math.min(1, (hz.life - hz.t) * 2); ctx.fillStyle = '#f3c85a'; ctx.strokeStyle = OL; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(hz.x, FLOOR + hz.z, hz.w / 2, 18, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.ellipse(hz.x - 30, FLOOR + hz.z - 4, 26, 5, 0, 0, 7); ctx.fill(); ctx.restore(); }
   for (const it of items) drawItem(it);
   // depth-sorted actors and projectiles
-  const list = [...actors.map(a => ({ z: a.z + (a === hero ? .1 : 0), a })), ...projs.map(p => ({ z: p.z, p }))].sort((u, v) => u.z - v.z);
+  const list = [...actors.map(a => ({ z: a.z + (a.isHero ? .1 : 0), a })), ...projs.map(p => ({ z: p.z, p }))].sort((u, v) => u.z - v.z);
   for (const o of list) o.a ? drawActor(o.a) : drawProj(o.p);
   if (superFX) { drawSuperBack(); drawActor(superFX.f); }
   drawParts();
   ctx.restore();
   // low HP warning
-  if (hero && !hero.dead && hero.hp / hero.maxHp < .25 && !superFX) {
+  const me = LH();
+  if (me && !me.dead && me.hp / me.maxHp < .25 && !superFX) {
     const a = .16 + .12 * Math.sin(performance.now() / 160);
     const g = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .95); g.addColorStop(0, 'rgba(255,40,60,0)'); g.addColorStop(1, `rgba(255,40,60,${a})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -1388,24 +1546,39 @@ function drawItem(it) {
   else { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - 16, y + 22); ctx.lineTo(x - 16, y - 12); ctx.lineTo(x, y - 26); ctx.lineTo(x + 16, y - 12); ctx.lineTo(x + 16, y + 22); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#5aa9ff'; ctx.fillRect(x - 14, y - 2, 28, 12); }
   ctx.restore();
 }
-function drawHUD() {
-  if (!hero) return;
-  const h = hero, x = 20, y = 14;
-  rr(x, y, 470, 112, 20); ctx.fillStyle = 'rgba(255,250,240,.93)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = OL; ctx.stroke();
+function drawPanel(h, x, y, w) {
+  const two = duo();
+  rr(x, y, w, 112, 20); ctx.fillStyle = 'rgba(255,250,240,.93)'; ctx.fill();
+  ctx.lineWidth = two && h.pi === NET.me ? 6 : 4; ctx.strokeStyle = two ? PCOL[h.pi] : OL; ctx.stroke();
+  if (two) { rr(x, y, w, 112, 20); ctx.lineWidth = 2; ctx.strokeStyle = OL; ctx.stroke(); }
   ctx.save(); ctx.beginPath(); ctx.arc(x + 54, y + 56, 42, 0, 7); ctx.fillStyle = h.def.col; ctx.fill(); ctx.clip();
   const pk = h.key('idle'), ps = .5; if (SPR[pk]) sprite(pk, x + 54, y + 56 + .7 * h.bh * ps / h.evolvedScale, ps);
-  ctx.restore(); ctx.beginPath(); ctx.arc(x + 54, y + 56, 42, 0, 7); ctx.lineWidth = 4; ctx.stroke();
-  T(h.def.full + (h.evolved ? ' (진화!)' : ''), x + 108, y + 24, 24, h.def.col, { align: 'left', sw: 5 });
-  const bw = 340, hp = Math.max(0, h.hp) / h.maxHp, tr = Math.max(0, h.trail) / h.maxHp;
+  ctx.restore(); ctx.beginPath(); ctx.arc(x + 54, y + 56, 42, 0, 7); ctx.lineWidth = 4; ctx.strokeStyle = OL; ctx.stroke();
+  if (two) { rr(x + 18, y + 86, 72, 26, 9); ctx.fillStyle = PCOL[h.pi]; ctx.fill(); ctx.lineWidth = 3; ctx.stroke(); T(`${h.pi + 1}P${h.pi === NET.me ? ' 나' : ''}`, x + 54, y + 100, 18, '#fff', { sw: 0 }); }
+  T((two ? h.def.name : h.def.full) + (h.evolved ? ' (진화!)' : ''), x + 108, y + 24, two ? 23 : 24, h.def.col, { align: 'left', sw: 5 });
+  if (two) for (let i = 0; i < 2; i++) {   // revives left
+    ctx.save(); if (i >= h.lives) ctx.globalAlpha = .22; heart(x + w - 26 - i * 28, y + 24, 9); ctx.restore();
+  }
+  const bw = w - 130, hp = Math.max(0, h.hp) / h.maxHp, tr = Math.max(0, h.trail) / h.maxHp;
   rr(x + 108, y + 42, bw, 24, 10); ctx.fillStyle = '#e9e1d6'; ctx.fill();
   ctx.fillStyle = '#fff'; ctx.fillRect(x + 110, y + 44, (bw - 4) * tr, 20);
   ctx.fillStyle = hp > .5 ? '#6cc58c' : hp > .25 ? '#ffc04d' : '#ff6a4a'; ctx.fillRect(x + 110, y + 44, (bw - 4) * hp, 20);
   rr(x + 108, y + 42, bw, 24, 10); ctx.lineWidth = 3.5; ctx.strokeStyle = OL; ctx.stroke();
-  const gw = 250, gf = gw * h.gauge / 100;
+  const gw = two ? 170 : 250, gf = gw * h.gauge / 100;
   rr(x + 108, y + 74, gw, 16, 8); ctx.fillStyle = '#e9e1d6'; ctx.fill();
   ctx.fillStyle = h.evolved ? '#ff7ab0' : h.gauge >= 100 ? (Math.floor(performance.now() / 150) % 2 ? '#ffd25e' : '#ff9a4d') : '#b9a8f3';
   ctx.fillRect(x + 108, y + 74, gf, 16); rr(x + 108, y + 74, gw, 16, 8); ctx.lineWidth = 3; ctx.stroke();
-  T(h.evolved ? '진화 중!' : h.gauge >= 100 ? '진화 가능!' : '사춘기', x + 368, y + 82, 19, h.gauge >= 100 || h.evolved ? '#e8604f' : '#6f6a76', { align: 'left', hand: true, sw: 0 });
+  T(h.evolved ? '진화 중!' : h.gauge >= 100 ? '진화 가능!' : '사춘기', x + 118 + gw, y + 82, 19, h.gauge >= 100 || h.evolved ? '#e8604f' : '#6f6a76', { align: 'left', hand: true, sw: 0 });
+  if (h.out) {
+    rr(x, y, w, 112, 20); ctx.fillStyle = 'rgba(60,54,70,.62)'; ctx.fill();
+    T(h.left ? '연결 끊김' : '탈락', x + w / 2, y + 58, 40, '#fff', { sw: 7 });
+  }
+}
+function drawHUD() {
+  if (!heroes.length) return;
+  if (duo()) heroes.forEach((h, i) => drawPanel(h, 16 + i * 412, 14, 400));
+  else drawPanel(heroes[0], 20, 14, 470);
+  const h = LH();
   T(`점수 ${score}`, 1140, 34, 26, '#fff', { align: 'right', sw: 6 });
   if (h.combo >= 2) { const k = Math.min(1, (1.6 - h.comboT) * 8); T(`${h.combo} 콤보!`, 1260, 84, 46 * (1.4 - .4 * k), '#ff8a4c', { align: 'right', sw: 9 }); }
   // skill chips (keyboard players)
@@ -1423,7 +1596,7 @@ function drawHUD() {
   }
   // boss bar
   if (bossRef && !bossRef.dead) {
-    const b = bossRef, bx = 560, by = 120, w2 = 680;
+    const b = bossRef, bx = duo() ? 300 : 560, by = duo() ? 160 : 120, w2 = 680;
     T(b.def.name, bx, by - 14, 28, '#fff', { align: 'left', sw: 6 });
     rr(bx, by, w2, 26, 10); ctx.fillStyle = OL; ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillRect(bx + 3, by + 3, (w2 - 6) * Math.max(0, b.trail) / b.maxHp, 20);
@@ -1437,16 +1610,18 @@ function sceneEnding(dt) {
   ['first', 'second', 'third'].forEach((id, i) => sprite(`${HEROES[id].pre}_${Math.floor(endT * 3 + i) % 2 ? 'jump' : 'idle'}`, 300 + i * 260, 560 - Math.abs(Math.sin(endT * 4 + i)) * 40, HEROES[id].sc * 1.2));
   sprite('gma_idle', 1100, 600, .7); sprite('gpa_idle', 1000, 620, .7, -1);
   T('대모험 끝!', 640, 130, 90, '#ffd25e', { sw: 13 });
-  T(`점수 ${score} · 최고 콤보 ${hero ? hero.best : 0}`, 640, 230, 36, '#fff', { sw: 7 });
+  T(`점수 ${score} · 최고 콤보 ${Math.max(0, ...heroes.map(h => h.best || 0))}`, 640, 230, 36, '#fff', { sw: 7 });
   T('《 엄마 고질라 2를 기대해 주세요. 》', 640, 290, 32, '#ff8a4c', { sw: 7 });
-  if (endT > 1.5) button('처음으로', 520, 630, 240, 60, true, () => { scene = 'title'; }, 30);
-  if (endT > 1.5 && menuKey.ok()) scene = 'title';
+  const lab = NET.role ? '다시 하기' : '처음으로', go = () => { if (NET.role) uiAct('again'); else scene = 'title'; };
+  if (endT > 1.5) button(lab, 520, 630, 240, 60, true, go, 30);
+  if (endT > 1.5 && menuKey.ok()) go();
 }
 
 // =================================================================== test bot (#bot-first etc.)
-const bot = { on: false, t: 0, input() {
-  const h = hero, en = actors.filter(a => a.team === 'enemy' && !a.dead);
+const bot = { on: false, t: 0, input(h) {
+  const en = actors.filter(a => a.team === 'enemy' && !a.dead);
   const inp = { dx: 0, dz: 0, J: false, Jh: false, jump: false, K: false, L: false, E: false };
+  if (!h || h.dead) return inp;
   if (h.gauge >= 100 && !h.evolved) inp.E = true;
   if (!en.length) { inp.dx = 1; return inp; }
   const t = en.reduce((a, b) => Math.abs(a.x - h.x) + Math.abs(a.z - h.z) < Math.abs(b.x - h.x) + Math.abs(b.z - h.z) ? a : b);
@@ -1460,53 +1635,448 @@ const bot = { on: false, t: 0, input() {
   return inp;
 } };
 
+// =================================================================== two devices (WebRTC via PeerJS)
+// The host runs the whole game. The guest sends its stick and buttons; the host sends back what to draw
+// (actors, projectiles, new sparks, sounds) about 30 times a second, and the guest smooths it out.
+const PEER_LIB = { urls: ['https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'], sri: 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR' };
+const QR_LIB = { urls: ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'], sri: 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k' };
+const PFX = 'eomma-godzilla-v1-';
+const libs = {};
+function loadLib(L) {
+  return libs[L.urls[0]] = libs[L.urls[0]] || new Promise((res, rej) => {
+    let i = 0;
+    const next = () => {
+      if (i >= L.urls.length) { delete libs[L.urls[0]]; rej(new Error('load')); return; }
+      const s = document.createElement('script'); s.src = L.urls[i++]; s.integrity = L.sri; s.crossOrigin = 'anonymous';
+      s.onload = () => res(); s.onerror = () => { s.remove(); next(); }; document.head.appendChild(s);
+    };
+    next();
+  });
+}
+const netPrep = () => window.Peer ? Promise.resolve() : loadLib(PEER_LIB);
+const NET_ERR = { 'peer-unavailable': c => `방 번호 ${c}을(를) 찾을 수 없어요. 번호를 다시 확인해 주세요.`, network: () => '연결 서버에 닿지 않아요. 인터넷을 확인해 주세요.',
+  'server-error': () => '연결 서버에 닿지 않아요. 잠시 뒤 다시 해 주세요.', 'socket-error': () => '연결 서버에 닿지 않아요. 인터넷을 확인해 주세요.', 'socket-closed': () => '연결 서버와 끊겼어요. 다시 해 주세요.',
+  'browser-incompatible': () => '이 브라우저에서는 기기 연결이 안 돼요.', 'webrtc': () => '두 기기를 잇지 못했어요. 같은 와이파이인지 확인해 주세요.',
+  timeout: () => '연결이 너무 오래 걸려요. 같은 와이파이인지 확인해 주세요.', load: () => '연결 도구를 못 불러왔어요. 인터넷을 확인해 주세요.' };
+function netReset() {
+  try { NET.conn && NET.conn.close(); } catch (_) {}
+  try { NET.peer && NET.peer.destroy(); } catch (_) {}
+  clearTimeout(NET.joinT);
+  Object.assign(NET, { role: null, me: 0, peer: null, conn: null, code: '', status: '', err: '', connected: false, qr: null, ev: [], np: [], cap: false,
+    rc: null, pend: {}, rsel: { sel: 0, pick: null, rd: -1 }, uiq: [], snap: null, gp: [], gev: [], hsel: { sel: 0, pick: null }, camT: null });
+  NET.map.clear();
+}
+function netFail(type) {
+  const code = NET.code, role = NET.role;
+  netReset();
+  NET.err = (NET_ERR[type] || (() => `연결에 실패했어요 (${type}).`))(code);
+  if (role === 'guest') joinCode = '';
+}
+function netHost() {
+  netReset(); NET.role = 'host'; NET.me = 0; NET.status = 'load'; scene = 'hostwait';
+  netPrep().then(openHostPeer, () => netFail('load'));
+  if (/^https?:$/.test(location.protocol)) loadLib(QR_LIB).then(makeQR).catch(() => {});
+}
+function openHostPeer() {
+  if (NET.role !== 'host' || NET.connected) return;
+  NET.code = String(Math.floor(1000 + Math.random() * 9000)); NET.status = 'connecting'; NET.qr = null;
+  const p = NET.peer = new Peer(PFX + NET.code);
+  p.on('open', () => { if (NET.peer === p) { NET.status = 'wait'; makeQR(); } });
+  p.on('connection', c => { if (NET.peer !== p || NET.conn || NET.pending) { try { c.close(); } catch (_) {} return; } NET.pending = c; netWire(c); });
+  p.on('disconnected', () => { if (NET.peer === p && !NET.connected) try { p.reconnect(); } catch (_) {} });
+  p.on('error', e => {
+    if (NET.peer !== p || NET.connected) return;
+    if (e.type === 'unavailable-id') { try { p.destroy(); } catch (_) {} openHostPeer(); return; }   // someone has that number: draw another
+    netFail(e.type);
+  });
+}
+function netJoin(code) {
+  netReset(); NET.role = 'guest'; NET.me = 1; NET.code = code; NET.status = 'load'; NET.err = '';
+  netPrep().then(() => {
+    if (NET.role !== 'guest' || NET.code !== code) return;
+    NET.status = 'connecting';
+    const p = NET.peer = new Peer();
+    p.on('open', () => {
+      if (NET.peer !== p) return;
+      netWire(p.connect(PFX + code, { serialization: 'raw', reliable: true }));
+      NET.joinT = setTimeout(() => { if (NET.peer === p && !NET.connected) netFail('timeout'); }, 20000);
+    });
+    p.on('error', e => { if (NET.peer === p && !NET.connected) netFail(e.type); });
+  }, () => netFail('load'));
+}
+function netWire(c) {
+  c.on('open', () => {
+    if (NET.conn || !NET.role) { try { c.close(); } catch (_) {} return; }
+    NET.conn = c; NET.pending = null; NET.connected = true; NET.status = 'on'; NET.lastRecv = performance.now(); clearTimeout(NET.joinT);
+    scene = 'select'; sel = 0; myPick = null;
+    if (NET.role === 'host') { NET.rd++; NET.rsel = { sel: 0, pick: null, rd: -1 }; say('친구가 들어왔어요! 캐릭터를 골라요'); }
+    else say('연결됐어요! 캐릭터를 골라요');
+    SFX.go();
+  });
+  c.on('data', netRecv);
+  c.on('close', () => { if (NET.pending === c) NET.pending = null; if (NET.conn === c) netLost('close'); });
+  c.on('error', e => { if (NET.pending === c) NET.pending = null; if (NET.conn === c) netLost('error ' + (e && e.type)); });
+}
+// messages go as plain strings ('raw'): PeerJS's own JSON mode refuses anything over ~16 KB, which a busy
+// fight's snapshot can pass. Long ones are cut into pieces and glued back together on the other side.
+const PIECE = 15000;
+function netSend(o) {
+  if (!NET.conn || !NET.connected) return;
+  try {
+    const s = JSON.stringify(o);
+    NET.sz = s.length; NET.maxSz = Math.max(NET.maxSz || 0, s.length);
+    if (s.length <= PIECE) { NET.conn.send('J' + s); return; }
+    const id = NET.cid = (NET.cid || 0) + 1, n = Math.ceil(s.length / PIECE);
+    for (let i = 0; i < n; i++) NET.conn.send(`C${id}|${i}|${n}|` + s.slice(i * PIECE, (i + 1) * PIECE));
+  } catch (_) {}
+}
+function netRecv(raw) {
+  if (typeof raw !== 'string') return;
+  let txt = null;
+  if (raw[0] === 'J') txt = raw.slice(1);
+  else if (raw[0] === 'C') {
+    const m = /^C(\d+)\|(\d+)\|(\d+)\|/.exec(raw); if (!m) return;
+    const [id, i, n] = [+m[1], +m[2], +m[3]];
+    if (!NET.rx || NET.rx.id !== id) NET.rx = { id, parts: [] };
+    NET.rx.parts[i] = raw.slice(m[0].length);
+    if (NET.rx.parts.filter(x => x !== undefined).length === n) { txt = NET.rx.parts.join(''); NET.rx = null; }
+  }
+  if (txt === null) return;
+  let d; try { d = JSON.parse(txt); } catch (_) { return; }
+  netData(d);
+}
+function netLeave() { netReset(); scene = 'title'; heroes = []; actors = []; stage = null; dialog = null; paused = false; superFX = null; gameOver = null; }
+function netLost(why) {
+  const role = NET.role;
+  if (!role) return;
+  netReset(); NET.why = why;
+  if (role === 'host' && scene === 'play' && heroes[1]) {   // carry on alone
+    const h = heroes[1];
+    Object.assign(h, { remote: false, left: true, out: true, dead: true, hp: 0, state: 'down', t: 99, act: null, deadT: 0 });
+    paused = false; say('2P 연결이 끊겼어요. 혼자 계속해요!');
+  } else if (role === 'host' && scene === 'ending') say('친구와 연결이 끊겼어요');
+  else { netLeave(); say(role === 'host' ? '친구가 나갔어요' : '방장 기기와 연결이 끊겼어요'); }
+}
+const SIB_SET = new Set(SIBS);
+function netData(d) {
+  NET.lastRecv = performance.now();
+  if (!d || typeof d !== 'object') return;
+  if (NET.role === 'host') {
+    if (d.t === 'i') {
+      const num = v => clamp(+v || 0, -1, 1);
+      NET.rin = { dx: num(d.dx), dz: num(d.dz), Jh: !!d.Jh };
+      if (d.c && typeof d.c === 'object') {
+        if (NET.rc) for (const k of ['J', 'jump', 'K', 'L', 'E', 'ok']) if ((d.c[k] | 0) > (NET.rc[k] | 0)) NET.pend[k] = performance.now();
+        NET.rc = d.c;
+      }
+      NET.rsel = { sel: clamp(d.sel | 0, 0, 2), pick: SIB_SET.has(d.pick) ? d.pick : null, rd: d.rd };
+    } else if (d.t === 'u' && ['pause', 'resume', 'menu', 'retry', 'again'].includes(d.a)) NET.uiq.push(d.a);
+  } else if (NET.role === 'guest' && d.t === 'S') {
+    NET.snap = d;
+    if (Array.isArray(d.np)) for (const p of d.np) if (NET.gp.length < 600) NET.gp.push(p);
+    if (Array.isArray(d.ev)) for (const e of d.ev) if (NET.gev.length < 300) NET.gev.push(e);
+  }
+}
+// host: the guest's latest buttons (a press counts if it arrived in the last moment and nobody used it yet)
+function netPress(k, win) { const t = NET.pend[k]; delete NET.pend[k]; return !!t && performance.now() - t < win; }
+function netTake() {
+  const stale = performance.now() - NET.lastRecv > 2500;
+  return { dx: stale ? 0 : NET.rin.dx, dz: stale ? 0 : NET.rin.dz, Jh: !stale && NET.rin.Jh,
+    J: netPress('J', 160), jump: netPress('jump', 160), K: netPress('K', 200), L: netPress('L', 200), E: netPress('E', 300) };
+}
+const netOk = () => NET.role === 'host' && netPress('ok', 400);
+// ---- host: pack the world
+const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round((v || 0) * 100) / 100;
+function packPart(p) { const o = {}; for (const k in p) { if (k === '_s') continue; const v = p[k]; o[k] = typeof v === 'number' ? (Math.abs(v) < 20 ? r2(v) : r1(v)) : v; } return o; }
+function netCollect() { for (const p of parts) if (!p._s) { p._s = 1; if (NET.np.length < 500) NET.np.push(packPart(p)); } }
+function packActor(a) {
+  const A = a.act;
+  return [a.id, a.tk, r1(a.x), r1(a.z), r1(a.alt), a.dir, a.state, A ? A.id : 0, A ? A.fi : 0, A ? r2(A.ft) : 0,
+    (a.evolved ? 1 : 0) | (a.dead ? 2 : 0) | (a.out ? 4 : 0), r1(a.hp), a.maxHp, r1(a.trail),
+    r2(a.whiteT), r2(a.flash), r2(a.invul), r2(a.armorT), r2(a.charm), r2(a.gatherT), r2(a.beamT), r2(a.tornadoT), r2(a.flameT), r2(a.speedT), r2(a.hurtBar), r1(a.va), r2(a.deadT)];
+}
+const packHero = h => [h.id, h.hid, r1(h.gauge), r2(h.cds.K), r2(h.cds.L), h.combo, r2(h.comboT), h.best, h.lives, h.out ? 1 : 0, h.falls, h.left ? 1 : 0];
+const packProj = p => ({ kind: p.kind, x: r1(p.x), z: r1(p.z), alt: r1(p.alt), vx: r1(p.vx), vz: r1(p.vz || 0), va: r1(p.va || 0), grav: p.grav || 0, t: r2(p.t), r: p.r,
+  text: p.text, size: p.size, explodeR: p.explodeR, tx: p.tx === undefined ? undefined : r1(p.tx), tz: p.tz === undefined ? undefined : r1(p.tz) });
+function hostSnap() {
+  const now = performance.now();
+  if (now - NET.lastSend < 33 || !NET.conn) return;
+  const dc = NET.conn.dataChannel; if (dc && dc.bufferedAmount > 256000) return;   // slow link: skip a beat
+  NET.lastSend = now;
+  const s = { t: 'S', sc: scene, rd: NET.rd, L: [sel, myPick] };
+  if (scene === 'play' || scene === 'ending') {
+    const dl = dialog && dialog.lines[dialog.i];
+    Object.assign(s, { gc: r2(gameClock), sco: score, cam: [r1(cam.x), Math.round(cam.z * 1000) / 1000, r1(cam.fx), r1(cam.fy)], fl: r2(flashA),
+      A: actors.map(packActor), H: heroes.map(packHero), P: projs.map(packProj),
+      Z: hazards.map(h => [r1(h.x), r1(h.z), h.w, h.life, r2(h.t)]), I: items.map(i => [r1(i.x), r1(i.z), i.kind, r2(i.t)]),
+      G: stage && { i: stageIdx, b: r2(stage.banner), g: r2(stage.goT), d: stage.done, c: r2(stage.clearT), tm: r1(stage.time), be: stage.best, f: stage.falls, r: stage.rank, bo: stage.bonus },
+      B: bossRef && !bossRef.dead ? bossRef.id : 0, D: dl ? [dl[0], dl[1], Math.min(dl[1].length, Math.floor(dialog.t * 30))] : null, pz: paused,
+      X: superFX ? [superFX.f.id, r2(superFX.t), superFX.dur, superFX.switched] : null, W: drawPowLater && drawPowLater.t > 0 ? [drawPowLater.text, r2(drawPowLater.t)] : null,
+      O: gameOver ? r2(gameOver.t) : null, np: NET.np, ev: NET.ev });
+    NET.np = []; NET.ev = [];
+  }
+  netSend(s);
+}
+// ---- guest: send my stick and buttons, rebuild the world from the host's snapshot
+function guestSend() {
+  const playing = scene === 'play' && !dialog && !paused && !gameOver && LH() && !LH().dead;
+  const inp = playing ? (bot.on ? bot.input(LH()) : localInput()) : { dx: 0, dz: 0, Jh: false };
+  for (const k of ['J', 'jump', 'K', 'L', 'E']) if (inp[k]) NET.c[k]++;
+  const now = performance.now();
+  if (now - NET.lastSend < 15) return;
+  NET.lastSend = now;
+  netSend({ t: 'i', dx: r2(inp.dx), dz: r2(inp.dz), Jh: !!inp.Jh, c: NET.c, sel, pick: myPick, rd: NET.hrd });
+}
+function guestScene(sc) {
+  if (sc === 'select') { scene = 'select'; myPick = null; heroes = []; actors = []; stage = null; dialog = null; paused = false; superFX = null; gameOver = null; parts = []; projs = []; NET.map.clear(); }
+  else if (sc === 'play') { scene = 'play'; parts = []; NET.gp = []; NET.gev = []; }
+  else if (sc === 'ending') { scene = 'ending'; endT = 0; }
+}
+function guestPre() {   // every frame, before the scene runs
+  const s = NET.snap; if (!s) return;
+  if (['select', 'play', 'ending'].includes(s.sc) && s.sc !== scene) guestScene(s.sc);
+  NET.hrd = s.rd;
+  if (Array.isArray(s.L)) NET.hsel = { sel: clamp(s.L[0] | 0, 0, 2), pick: SIB_SET.has(s.L[1]) ? s.L[1] : null };
+  if (scene !== 'play') NET.snap = null;
+}
+function guestApply(s) {
+  if (!Array.isArray(s.A)) return;
+  gameClock = Math.abs(gameClock - s.gc) > .25 ? s.gc : gameClock + (s.gc - gameClock) * .3;
+  score = s.sco; flashA = s.fl; NET.camT = s.cam;
+  const seen = new Set(), list = [];
+  for (const r of s.A) {
+    let a = NET.map.get(r[0]);
+    if (!a) {
+      const isH = typeof r[1] === 'string' && r[1].startsWith('H.'), def = isH ? HEROES[r[1].slice(2)] : ENEMIES[r[1]];
+      if (!def) continue;
+      a = new Actor(def, r[2], r[3], isH ? 'hero' : def.ally ? 'ally' : 'enemy'); a.id = r[0]; a.tk = r[1]; a.alt = r[4];
+      if (isH) Object.assign(a, { isHero: true, hid: r[1].slice(2), cds: { K: 0, L: 0 }, gauge: 0, combo: 0, comboT: 0, best: 0, lives: 2, falls: 0 });
+      NET.map.set(a.id, a);
+    }
+    a.nx = r[2]; a.nz = r[3]; a.nalt = r[4]; a.dir = r[5] < 0 ? -1 : 1; a.state = r[6];
+    const aid = r[7];
+    if (aid && ACTS[aid]) { if (!a.act || a.act.id !== aid) a.act = { id: aid, def: ACTS[aid], fi: Math.min(r[8], ACTS[aid].frames.length - 1), ft: r[9], hits: new Map() }; else { a.act.fi = Math.min(r[8], a.act.def.frames.length - 1); a.act.ft = r[9]; } }
+    else a.act = null;
+    a.evolved = !!(r[10] & 1); a.dead = !!(r[10] & 2); a.out = !!(r[10] & 4);
+    [a.hp, a.maxHp, a.trail, a.whiteT, a.flash, a.invul, a.armorT, a.charm, a.gatherT, a.beamT, a.tornadoT, a.flameT, a.speedT, a.hurtBar, a.va, a.deadT] = r.slice(11);
+    seen.add(a.id); list.push(a);
+  }
+  for (const id of [...NET.map.keys()]) if (!seen.has(id)) NET.map.delete(id);
+  actors = list;
+  heroes = (s.H || []).map((r, i) => {
+    const a = NET.map.get(r[0]); if (!a) return null;
+    Object.assign(a, { pi: i, gauge: r[2], combo: r[5], comboT: r[6], best: r[7], lives: r[8], out: !!r[9], falls: r[10], left: !!r[11] }); a.cds.K = r[3]; a.cds.L = r[4];
+    return a;
+  }).filter(Boolean);
+  projs = (s.P || []).map(o => Object.assign({}, o));
+  hazards = (s.Z || []).map(r => ({ x: r[0], z: r[1], w: r[2], life: r[3], t: r[4] }));
+  items = (s.I || []).map(r => ({ x: r[0], z: r[1], kind: r[2], t: r[3] }));
+  if (s.G && STAGES[s.G.i]) {
+    if (!stage || stage.idx !== s.G.i) stage = { S: STAGES[s.G.i], idx: s.G.i };
+    stageIdx = s.G.i;
+    if (!s.G.d) stage.stamped = false;
+    Object.assign(stage, { banner: s.G.b, goT: s.G.g, done: s.G.d, clearT: s.G.c, time: s.G.tm, best: s.G.be, falls: s.G.f, rank: s.G.r, bonus: s.G.bo });
+  } else stage = null;
+  bossRef = s.B ? NET.map.get(s.B) || null : null;
+  if (s.D) { const same = dialog && dialog.lines[0][1] === s.D[1]; dialog = { lines: [[s.D[0], s.D[1]]], i: 0, t: s.D[2] / 30 + .001, tap: same && dialog.tap }; }
+  else dialog = null;
+  paused = !!s.pz;
+  superFX = s.X && NET.map.get(s.X[0]) ? { f: NET.map.get(s.X[0]), t: s.X[1], dur: s.X[2], switched: s.X[3] } : null;
+  drawPowLater = s.W ? { text: s.W[0], t: s.W[1] } : null;
+  gameOver = s.O === null || s.O === undefined ? null : { t: s.O };
+}
+function guestStep(dt) {
+  if (dialog && !paused && (dialog.tap || menuKey.ok())) { NET.c.ok++; dialog.tap = false; }
+  if (stage && stage.done && stage.clearT > 2.4 && (stage.tapGo || menuKey.ok())) { NET.c.ok++; stage.tapGo = false; }
+  if (menuKey.back() && !paused && !dialog) uiAct('pause');
+  if (NET.snap) { guestApply(NET.snap); NET.snap = null; }
+  else {   // between snapshots: keep things moving
+    gameClock += dt;
+    for (const p of projs) { p.t += dt; if (p.grav) p.va -= p.grav * dt; p.x += p.vx * dt; p.z = clamp(p.z + p.vz * dt, 0, ZMAX); p.alt = Math.max(0, p.alt + p.va * dt); }
+    for (const o of hazards) o.t += dt;
+    for (const o of items) o.t += dt;
+    if (stage && stage.done) stage.clearT += dt;
+    if (dialog) dialog.t += dt;
+    if (superFX) superFX.t += dt;
+    if (gameOver) gameOver.t += dt;
+    if (drawPowLater) drawPowLater.t -= dt;
+  }
+  for (const p of NET.gp) { p._s = 1; parts.push(p); }
+  NET.gp = [];
+  for (const e of NET.gev) { if (e[0] === 's' && typeof SFX[e[1]] === 'function') SFX[e[1]](...e.slice(2)); else if (e[0] === 'k') shake(+e[1] || 0, +e[2] || 0); }
+  NET.gev = [];
+  const k = Math.min(1, dt * 16);
+  for (const a of actors) {
+    if (a.nx === undefined) continue;
+    a.x = Math.abs(a.nx - a.x) > 260 ? a.nx : a.x + (a.nx - a.x) * k;
+    a.z += (a.nz - a.z) * k;
+    a.alt = a.nalt === 0 && a.alt < 6 ? 0 : a.alt + (a.nalt - a.alt) * k;
+    a.anim += dt;
+    for (const f of ['whiteT', 'flash', 'invul', 'hurtBar', 'armorT', 'charm', 'gatherT', 'beamT', 'tornadoT', 'flameT', 'speedT']) a[f] = Math.max(0, (a[f] || 0) - dt);
+    if (a.dead) a.deadT += dt;
+    if (a.act) {
+      const fr = a.act.def.frames[a.act.fi];
+      a.act.ft = Math.min(fr.d, a.act.ft + dt);
+      if ((a.act.def.ghost || fr.ghost) && gameClock - a.lastGhost > .028) { a.ghosts.push({ x: a.x, y: FLOOR + a.z - a.alt, key: a.key(fr.s), s: a.evolvedScale, dir: a.dir, born: gameClock }); a.lastGhost = gameClock; }
+    }
+  }
+  if (!paused) updateParts(dt * (dialog ? .3 : 1));
+  if (NET.camT) { const c = NET.camT; cam.x = Math.abs(c[0] - cam.x) > 400 ? c[0] : cam.x + (c[0] - cam.x) * k; cam.z += (c[1] - cam.z) * k; cam.fx += (c[2] - cam.fx) * k; cam.fy += (c[3] - cam.fy) * k; }
+}
+function makeQR() {
+  if (!window.qrcode || !NET.code || NET.qr) return;
+  try {
+    const q = qrcode(0, 'M'); q.addData(location.origin + location.pathname + '#join-' + NET.code); q.make();
+    const n = q.getModuleCount(), m = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) m.push(q.isDark(r, c));
+    NET.qr = { n, m };
+  } catch (_) {}
+}
+// ---- lobby screens
+function panel(title) {
+  drawRoomTitle(.55);
+  rr(110, 40, 1060, 640, 28); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = OL; ctx.stroke();
+  T(title, 640, 96, 52, '#ffd25e', { sw: 9 });
+}
+function sceneLobby() {
+  Music.want = 'title';
+  if (menuKey.back()) { scene = 'title'; return; }
+  if (menuKey.left() || menuKey.right()) { lobbySel = 1 - lobbySel; SFX.select(); }
+  const acts = [() => netHost(), () => { scene = 'join'; joinCode = ''; NET.err = ''; }];
+  if (menuKey.ok()) { acts[lobbySel](); return; }
+  panel('둘이 모험');
+  T('기기 2대를 연결해서 같이 싸워요!', 640, 160, 32, OL, { hand: true, sw: 0 });
+  button('방 만들기', 250, 220, 360, 130, lobbySel === 0, () => { lobbySel = 0; acts[0](); }, 44);
+  button('방 들어가기', 670, 220, 360, 130, lobbySel === 1, () => { lobbySel = 1; acts[1](); }, 44);
+  T('한 명이 방을 만들어요', 430, 380, 24, '#6f6a76', { hand: true, sw: 0 });
+  T('다른 한 명이 방 번호로 들어와요', 850, 380, 24, '#6f6a76', { hand: true, sw: 0 });
+  T('· 두 기기가 같은 와이파이에 있으면 가장 잘 돼요.', 640, 450, 26, OL, { hand: true, sw: 0 });
+  T('· 방장 기기가 게임을 계산하고, 다른 기기는 화면과 조작을 나눠 받아요.', 640, 492, 26, OL, { hand: true, sw: 0 });
+  T('· 쫄병은 더 많이, 보스는 더 튼튼하게 나와요. 한 사람당 부활 2번!', 640, 534, 26, OL, { hand: true, sw: 0 });
+  button('뒤로', 160, 590, 180, 62, false, () => { scene = 'title'; }, 28);
+}
+function sceneHostWait() {
+  Music.want = 'title';
+  if (menuKey.back()) { netLeave(); return; }
+  panel('방 만들기');
+  if (NET.role === 'host' && NET.code && NET.status === 'wait') {
+    T('방 번호', 420, 170, 34, '#6f6a76', { hand: true, sw: 0 });
+    [...NET.code].forEach((d, i) => { const x = 210 + i * 108; rr(x, 200, 92, 120, 18); ctx.fillStyle = '#fff6cf'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = OL; ctx.stroke(); T(d, x + 46, 264, 84, '#ff8a4c', { sw: 9 }); });
+    T('다른 기기에서 "둘이 모험 → 방 들어가기"를', 420, 380, 28, OL, { hand: true, sw: 0 });
+    T('누르고 이 번호를 넣어 주세요.', 420, 418, 28, OL, { hand: true, sw: 0 });
+    T('친구를 기다리는 중' + '.'.repeat(1 + Math.floor(performance.now() / 400) % 3), 420, 490, 32, '#5f86d6', { hand: true, sw: 0 });
+    if (NET.qr) {
+      const { n, m } = NET.qr, S = 250, q = S / (n + 8), x0 = 790, y0 = 160;
+      rr(x0 - 6, y0 - 6, S + 12, S + 12, 14); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = OL; ctx.stroke();
+      ctx.fillStyle = '#000'; for (let i = 0; i < m.length; i++) if (m[i]) ctx.fillRect(x0 + (4 + i % n) * q, y0 + (4 + Math.floor(i / n)) * q, q + .3, q + .3);
+      T('휴대폰 카메라로 찍어도 들어와요', x0 + S / 2, y0 + S + 34, 22, '#6f6a76', { hand: true, sw: 0 });
+    }
+  } else if (NET.err) {
+    T(NET.err, 640, 300, 30, '#e8604f', { hand: true, sw: 0 });
+    button('다시 시도', 490, 380, 300, 80, true, () => netHost(), 34);
+  } else T('방을 여는 중' + '.'.repeat(1 + Math.floor(performance.now() / 400) % 3), 640, 300, 40, '#5f86d6', { hand: true, sw: 0 });
+  button('취소', 160, 590, 180, 62, false, () => { netLeave(); scene = 'lobby'; }, 28);
+}
+function sceneJoin() {
+  Music.want = 'title';
+  const busy = NET.role === 'guest';
+  if (pressed.has('Escape')) { netLeave(); scene = 'lobby'; return; }
+  if (!busy) {
+    for (let d = 0; d <= 9; d++) if ((pressed.has('Digit' + d) || pressed.has('Numpad' + d)) && joinCode.length < 4) { joinCode += d; NET.err = ''; }
+    if (pressed.has('Backspace')) joinCode = joinCode.slice(0, -1);
+    if (joinCode.length === 4) netJoin(joinCode);
+  }
+  panel('방 들어가기');
+  if (NET.err && !busy) T(NET.err, 640, 150, 26, '#e8604f', { hand: true, sw: 0 });
+  else T('방장 기기에 나온 번호 4자리', 640, 150, 30, '#6f6a76', { hand: true, sw: 0 });
+  for (let i = 0; i < 4; i++) { const x = 424 + i * 108; rr(x, 172, 92, 100, 16); ctx.fillStyle = i < joinCode.length ? '#fff6cf' : '#fff'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = i === joinCode.length && !busy ? '#5f86d6' : OL; ctx.stroke(); if (joinCode[i]) T(joinCode[i], x + 46, 225, 70, '#5f86d6', { sw: 8 }); }
+  if (busy) T('연결하는 중' + '.'.repeat(1 + Math.floor(performance.now() / 400) % 3), 640, 400, 40, '#5f86d6', { hand: true, sw: 0 });
+  else {
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '지움', '0', ''];
+    keys.forEach((k, i) => {
+      if (!k) return;
+      const x = 470 + (i % 3) * 116, y = 292 + Math.floor(i / 3) * 76;
+      button(k, x, y, 104, 64, false, () => { if (k === '지움') joinCode = joinCode.slice(0, -1); else if (joinCode.length < 4) { joinCode += k; NET.err = ''; } }, k === '지움' ? 26 : 36);
+    });
+  }
+  button('취소', 160, 590, 180, 62, false, () => { netLeave(); scene = 'lobby'; }, 28);
+}
+
 // =================================================================== main loop
 let last = performance.now();
 function frame(now) { const dt = Math.min(1 / 30, (now - last) / 1000); last = now; if (!window.__hold) tick(dt); requestAnimationFrame(frame); }
 function tick(dt) {
   ui = [];
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (NET.role === 'host') for (const a of NET.uiq.splice(0)) runUi(a);
+  if (NET.role === 'guest') guestPre();
   try {
     if (scene === 'title') sceneTitle();
     else if (scene === 'howto') sceneHowto();
     else if (scene === 'select') sceneSelect();
     else if (scene === 'play') scenePlay(dt);
     else if (scene === 'ending') sceneEnding(dt);
-  } catch (err) { console.error(err); scene = 'title'; }
+    else if (scene === 'lobby') sceneLobby();
+    else if (scene === 'hostwait') sceneHostWait();
+    else if (scene === 'join') sceneJoin();
+  } catch (err) { console.error(err); if (NET.role) netLeave(); scene = 'title'; }
+  if (NET.connected) {
+    if (NET.role === 'host') hostSnap(); else guestSend();
+    if (performance.now() - NET.lastRecv > 30000) netLost('stale');
+  }
+  if (toast) {
+    toast.t -= dt;
+    ctx.save(); ctx.globalAlpha = Math.min(1, toast.t * 3);
+    ctx.font = '700 28px "Gaegu", sans-serif'; const tw = ctx.measureText(toast.text).width + 60;
+    const ty = scene === 'play' ? 250 : 670;   // play: under the HUD; menus: along the bottom, clear of the cards
+    rr(640 - tw / 2, ty - 28, tw, 56, 28); ctx.fillStyle = 'rgba(44,39,48,.9)'; ctx.fill(); T(toast.text, 640, ty + 1, 28, '#fff', { hand: true, sw: 0 });
+    ctx.restore(); if (toast.t <= 0) toast = null;
+  }
   Music.update();
   pressed.clear(); touchP.clear();
-  // touch pad only while fighting
-  const padOn = touchDev && scene === 'play' && !dialog && !paused && !(stage && stage.done && stage.clearT > 1.1);
+  // touch pad only while fighting (and not while this device's hero sits out)
+  const me = LH();
+  const padOn = touchDev && scene === 'play' && !dialog && !paused && !gameOver && !(stage && stage.done && stage.clearT > 1.1) && !!me && !me.out;
   if (pad.classList.contains('on') !== padOn) { pad.classList.toggle('on', padOn); if (!padOn) joyEnd(); }
-  if (padOn && hero) {
+  if (padOn) {
     const set = (id, txt, cls) => { const el = document.getElementById(id); if (el.textContent !== txt) el.textContent = txt; for (const c of ['cd', 'ready']) if (el.classList.contains(c) !== (c === cls)) el.classList.toggle(c, c === cls); };
-    const k = hero.evolved ? hero.def.eK : hero.def.K, l = hero.evolved ? hero.def.eL : hero.def.L;
-    set('bK', ACTS[k].name, hero.cds.K > 0 ? 'cd' : ''); set('bL', ACTS[l].name, hero.cds.L > 0 ? 'cd' : '');
-    set('bE', '진화', hero.gauge >= 100 && !hero.evolved ? 'ready' : '');
+    const k = me.evolved ? me.def.eK : me.def.K, l = me.evolved ? me.def.eL : me.def.L;
+    set('bK', ACTS[k].name, me.cds.K > 0 ? 'cd' : ''); set('bL', ACTS[l].name, me.cds.L > 0 ? 'cd' : '');
+    set('bE', '진화', me.gauge >= 100 && !me.evolved ? 'ready' : '');
   }
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'play') paused = true; keys.clear(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && scene === 'play') { if (NET.role === 'guest') uiAct('pause'); else { paused = true; pauseSel = 0; } }
+  keys.clear();
+});
 orient();
 (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fit);
 if (location.hash.startsWith('#bot')) { bot.on = true; beginGame(location.hash.split('-')[1] || 'first'); }
+const joinHash = /^#join-(\d{4})$/.exec(location.hash);   // opened from the host's QR code
+if (joinHash && NET_OK) { scene = 'join'; joinCode = joinHash[1]; netJoin(joinCode); try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} }
+const H0 = () => heroes[0];
 window.__tick = (n, dt = 1 / 60, press) => { for (let i = 0; i < n; i++) { if (press && i === 0) press.forEach(k => pressed.add(k)); tick(dt); } return window.__state(); };
-window.__scn = (id, o = {}) => {   // test scenario: hero + enemies standing still
+window.__scn = (id, o = {}) => {   // test scenario: hero(es) + enemies standing still; id may be ['first','third'] for two local heroes
   bot.on = false; beginGame(id); if (o.stage) startStage(o.stage); dialog = null; enterZone(0); stage.banner = 0; stage.waveDelay = 99;
-  hero.x = o.x || 420; hero.z = 120; if (o.evolved) { hero.evolved = true; hero.evoT = 99; hero.gauge = 100; }
-  if (o.gauge) hero.gauge = o.gauge;
+  heroes.forEach((h, i) => { h.x = (o.x || 420) - i * 120; h.z = 120 + i * 40; if (o.evolved) { h.evolved = true; h.evoT = 99; h.gauge = 100; } if (o.gauge) h.gauge = o.gauge; });
   (o.enemies || []).forEach((t, i) => { const e = spawnEnemy(t, (o.ex || 600) + i * (o.gap || 120), 120 + (i % 2 ? 16 : -16)); e.entered = true; e.ai.cd = 99; e.frozen = !o.move; });
   return window.__state();
 };
-window.__do = id => { hero.act = null; hero.state = 'idle'; if (id === 'E') { hero.gauge = 100; startEvolve(hero); } else hero.startAct(id); };
-window.__edo = (i, id) => { const e = actors.filter(a => a.team !== 'hero')[i]; e.act = null; e.state = 'idle'; e.dir = hero.x < e.x ? -1 : 1; e.startAct(id); };
-window.__idle = () => ['title', 'howto', 'select'].includes(scene);
+window.__do = (id, i = 0) => { const h = heroes[i]; h.act = null; h.state = 'idle'; if (id === 'E') { h.gauge = 100; startEvolve(h); } else h.startAct(id); };
+window.__edo = (i, id) => { const e = actors.filter(a => !a.isHero)[i]; e.act = null; e.state = 'idle'; e.dir = H0().x < e.x ? -1 : 1; e.startAct(id); };
+window.__idle = () => !NET.role && ['title', 'howto', 'select'].includes(scene);
 window.__go = (sc, t = 5) => { scene = sc; endT = t; if (sc === 'select') sel = 0; };
 window.__say = (n, t) => openDialog([[n, t]], () => {});
 window.__shot = name => fetch('/__shot?name=' + name, { method: 'POST', body: cv.toDataURL('image/png') });
+window.__bot = on => { bot.on = !!on; };
+window.__kill = i => { const h = heroes[i]; if (h && !h.dead) kill(h, 1, h); };   // test: knock a hero out
+window.__pick = id => { sel = SIBS.indexOf(id); myPick = id; };
+window.__net = { host: netHost, join: netJoin, leave: netLeave, kill: () => { try { NET.conn.close(); } catch (_) {} },
+  state: () => ({ role: NET.role, status: NET.status, code: NET.code, connected: NET.connected, err: NET.err, qr: !!NET.qr, why: NET.why, age: Math.round(performance.now() - NET.lastRecv), sz: NET.sz, maxSz: NET.maxSz }) };
+const heroState = h => ({ hid: h.hid, hp: Math.round(h.hp), x: Math.round(h.x), z: Math.round(h.z), state: h.state, act: h.act && h.act.id, evolved: h.evolved, gauge: Math.round(h.gauge), falls: h.falls, best: h.best, lives: h.lives, out: !!h.out, dead: !!h.dead });
 window.__state = () => ({ scene, stage: stage && { idx: stageIdx, zone: stage.zi, wave: stage.wi, locked: stage.locked, done: stage.done }, dialog: !!dialog,
-  hero: hero && { hp: Math.round(hero.hp), x: Math.round(hero.x), z: Math.round(hero.z), state: hero.state, act: hero.act && hero.act.id, evolved: hero.evolved, gauge: Math.round(hero.gauge), falls: hero.falls, best: hero.best },
+  hero: H0() && heroState(H0()), heroes: heroes.map(heroState), gameOver: !!gameOver, paused,
   enemies: actors.filter(a => a.team === 'enemy' && !a.dead).map(a => a.def.pre + ':' + Math.round(a.hp)), allies: actors.filter(a => a.team === 'ally').length, score, superFX: !!superFX,
-  audio: AC ? AC.state + '/' + Music.cur : 'none', taken: DBG.taken });
+  parts: parts.length, projs: projs.length, audio: AC ? AC.state + '/' + Music.cur : 'none', taken: DBG.taken });
 requestAnimationFrame(frame);
 }
 </script>
