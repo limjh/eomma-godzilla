@@ -708,17 +708,18 @@ const ACTS = {
   f3: { combo: 3, next:'f4', cancel: 2, frames: [ { s:'c3a', d:.07 }, { s:'c3b', d:.12, dx:30, sfx:'whoosh', arc:[110, -1.6, .5, '#fff'], hit: Hb(0, 145, 90, 240, 11, { fx:'kick', kb:150 }) }, { s:'c3b', d:.12 } ] },
   f4: { combo: 4, cancel: 2, frames: [ { s:'c4a', d:.1 }, { s:'c4b', d:.16, dx:46, va:560, sfx:'whoosh', arc:[120, 1.2, -1.9, '#ffe27a'], hit: Hb(-10, 130, 0, 300, 16, { fx:'kick', lift:820, kb:160, down:true, big:true }) }, { s:'c4b', d:.24 } ] },
   fair: { air: true, frames: [ { s:'air', d:.7, vx:560, va:-760, ghost:true, hit: Hb(0, 115, -40, 160, 12, { fx:'kick', kb:260, down:true }) } ] },
-  fK: { name:'빠른 발', cd: 4, ghost: true, text:['다다다다!', '#ffe27a'], frames: [
-    ...rep(3, [ { s:'kA', d:.065, dx:34, sfx:'swing', arc:[95, -.6, .6, '#fff'], hit: Hb(0, 135, 80, 220, 6, { fx:'kick', kb:70, stun:.4 }) },
-                { s:'kB', d:.065, dx:34, sfx:'swing', arc:[105, -1.4, -.2, '#ffe27a'], hit: Hb(0, 140, 110, 260, 6, { fx:'kick', kb:70, stun:.4 }) } ]),
-    { s:'c3b', d:.16, dx:44, sfx:'big', arc:[125, -1.7, .8, '#ffd25e'], hit: Hb(0, 160, 80, 270, 18, { fx:'kick', kb:460, down:true, big:true }) }, { s:'c3b', d:.18 } ] },
-  fL: { name:'기름 용액', cd: 6, frames: [ { s:'throw', d:.16, spawn:'oilwave', sfx:'whoosh' }, { s:'slide', d:.34, dx:300, ghost:true, invul:true }, { s:'idle', d:.08 } ] },
+  fK: { name:'빠른 발', cd: 4, ghost: true, text:['다다다다!', '#ffe27a'], frames: [ { s:'kA', d:.05, fx:'kickStart', sfx:'whoosh' },
+    ...rep(3, [ { s:'kA', d:.065, dx:34, sfx:'swing', fx:'kickFlurry', arc:[95, -.6, .6, '#fff'], hit: Hb(0, 135, 80, 220, 6, { fx:'kick', kb:70, stun:.4, dz:50 }) },
+                { s:'kB', d:.065, dx:34, sfx:'swing', fx:'kickFlurry', arc:[105, -1.4, -.2, '#ffe27a'], hit: Hb(0, 140, 110, 260, 6, { fx:'kick', kb:70, stun:.4, dz:50 }) } ]),
+    { s:'c3b', d:.16, dx:44, sfx:'big', fx:'kickFinish', spawn:'fireKick', shake:[.3, 10], arc:[140, -1.8, .9, '#ff9a3c'], hit: Hb(0, 170, 60, 290, 18, { fx:'kick', kb:460, down:true, big:true, dz:60 }) }, { s:'c3b', d:.2 } ] },
+  fL: { name:'기름 용액', cd: 6, frames: [ { s:'throw', d:.16, spawn:'oilwave', fx:'oilThrow', sfx:'whoosh' }, { s:'slide', d:.34, dx:300, ghost:true, invul:true, fx:'oilSurf' }, { s:'idle', d:.08 } ] },
   fe1: { combo: 1, next:'fe2', cancel: 2, frames: [ { s:'ecl1', d:.05 }, { s:'ecl2', d:.09, dx:36, sfx:'swing', arc:[95, -1.4, 1, '#ff8fa3'], hit: Hb(0, 130, 100, 230, 11, { fx:'claw', kb:70 }) }, { s:'ecl2', d:.08 } ] },
   fe2: { combo: 2, next:'fe3', cancel: 2, frames: [ { s:'c2a', d:.05 }, { s:'c2b', d:.1, dx:40, sfx:'swing', streak:[18, 160, '#ff8fa3'], hit: Hb(0, 130, 110, 210, 12, { fx:'claw', kb:90 }) }, { s:'c2b', d:.08 } ] },
   fe3: { combo: 3, next:'fe4', cancel: 2, frames: [ { s:'c3a', d:.06 }, { s:'c3b', d:.12, dx:30, sfx:'whoosh', arc:[120, -1.6, .6, '#ff7ab0'], hit: Hb(0, 155, 90, 250, 15, { fx:'kick', kb:160 }) }, { s:'c3b', d:.1 } ] },
   fe4: { combo: 4, cancel: 2, frames: [ { s:'c4a', d:.09 }, { s:'c4b', d:.16, dx:50, va:600, sfx:'whoosh', arc:[130, 1.2, -1.9, '#ff7ab0'], hit: Hb(-10, 140, 0, 320, 22, { fx:'kick', lift:880, kb:180, down:true, big:true }) }, { s:'c4b', d:.22 } ] },
-  feK: { name:'반항 블라스트', cd: 5, armor: true, frames: [ { s:'ebl1', d:.42, fx:'charge', sfx:'charge' }, { s:'ebl2', d:.6, fx:'beam', sfx:'beam', shake:[.6, 9], hit: Hb(20, 1100, 70, 250, 7, { fx:'blast', multi:.08, kb:90, stun:.35 }) }, { s:'ebl2', d:.14 } ] },
-  feL: { name:'꼬리 넘기기', cd: 5, reflect: true, frames: [ { s:'espin', d:.7, spin:4, fx:'tornado', sfx:'whoosh', hit: Hb(-180, 180, 0, 260, 8, { all:true, multi:.12, fx:'tail', kb:-160, stun:.45 }) }, { s:'idle', d:.1 } ] },
+  feK: { name:'반항 블라스트', cd: 5, armor: true, frames: [ { s:'ebl1', d:.42, fx:'blastCharge', sfx:'charge' }, { s:'ebl2', d:.6, fx:'beam', sfx:'beam', shake:[.6, 9], hit: Hb(20, 1100, 50, 270, 7, { fx:'blast', multi:.08, kb:90, stun:.35, dz:60 }) }, { s:'ebl2', d:.14, fx:'blastEnd', sfx:'boom', shake:[.4, 14] } ] },
+  feL: { name:'꼬리 넘기기', cd: 5, reflect: true, frames: [ { s:'espin', d:.7, spin:4, fx:'tornado', sfx:'whoosh', hit: Hb(-190, 190, 0, 300, 8, { all:true, multi:.12, fx:'tail', kb:-160, stun:.45, dz:70 }) },
+    { s:'espin', d:.14, fx:'tailBurst', sfx:'big', shake:[.35, 12], hit: Hb(-280, 280, 0, 340, 14, { all:true, fx:'tail', kb:420, lift:520, down:true, big:true, dz:110 }) }, { s:'idle', d:.08 } ] },
   // ---------------- 둘째
   s1: { combo: 1, next:'s2', cancel: 2, frames: [ { s:'c1a', d:.06 }, { s:'c1b', d:.1, dx:30, sfx:'swing', streak:[26, 150], hit: Hb(0, 130, 110, 210, 10, { fx:'jab', kb:90 }) }, { s:'c1b', d:.1 } ] },
   s2: { combo: 2, next:'s3', cancel: 2, frames: [ { s:'c2a', d:.06 }, { s:'c2b', d:.11, dx:36, sfx:'swing', streak:[30, 165, '#ffd6a8'], hit: Hb(0, 140, 110, 210, 11, { fx:'heavy', kb:110 }) }, { s:'c2b', d:.1 } ] },
@@ -902,21 +903,22 @@ class Actor {
 const SAVE_KEY = 'eg-save-v1', MAX_LV = 30, MAX_SK = 10;
 const ARMORS = [
   { name:'갑옷 없음', lv: 1, price: 0, col:'#b9b2c0', say:'' },
-  { name:'종이 상자 갑옷', lv: 1, price: 50, col:'#c58d4f', say:'바스락! 상자로 만든 첫 갑옷과 신문지 모자' },
-  { name:'냄비 갑옷', lv: 3, price: 120, col:'#8a96a3', say:'부엌에서 빌려 온 냄비 투구와 뚜껑 방패' },
-  { name:'블록 갑옷', lv: 5, price: 220, col:'#e8604f', say:'알록달록 장난감 블록을 딱딱 끼웠다' },
-  { name:'나무 기사 갑옷', lv: 7, price: 350, col:'#a86d3a', say:'튼튼한 나무 판자와 어깨 보호대' },
-  { name:'철 기사 갑옷', lv: 9, price: 500, col:'#7d8a9c', say:'반짝이는 철판, 빨간 망토가 휘날린다' },
-  { name:'은빛 기사 갑옷', lv: 12, price: 700, col:'#4a7bd0', say:'파란 깃털 투구, 은빛 오라가 반짝' },
-  { name:'황금 기사 갑옷', lv: 15, price: 950, col:'#e8a020', say:'왕관 투구와 루비, 황금빛 오라' },
-  { name:'수정 갑옷', lv: 18, price: 1250, col:'#6ac8ff', say:'투명한 수정이 반짝반짝, 빛의 망토' },
-  { name:'불꽃 용 갑옷', lv: 21, price: 1600, col:'#d0383a', say:'용의 뿔과 날개, 활활 타는 불꽃 오라' },
-  { name:'무지개 전설 갑옷', lv: 25, price: 2000, col:'#ff6fb8', say:'무지개 날개와 천사 고리, 전설의 갑옷!' },
+  { name:'종이 상자 갑옷', lv: 1, price: 250, col:'#c58d4f', say:'바스락! 상자로 만든 첫 갑옷과 신문지 모자' },
+  { name:'냄비 갑옷', lv: 3, price: 600, col:'#8a96a3', say:'부엌에서 빌려 온 냄비 투구와 뚜껑 방패' },
+  { name:'블록 갑옷', lv: 5, price: 1100, col:'#e8604f', say:'알록달록 장난감 블록을 딱딱 끼웠다' },
+  { name:'나무 기사 갑옷', lv: 7, price: 1750, col:'#a86d3a', say:'튼튼한 나무 판자와 어깨 보호대' },
+  { name:'철 기사 갑옷', lv: 9, price: 2500, col:'#7d8a9c', say:'반짝이는 철판, 빨간 망토가 휘날린다' },
+  { name:'은빛 기사 갑옷', lv: 12, price: 3500, col:'#4a7bd0', say:'파란 깃털 투구, 은빛 오라가 반짝' },
+  { name:'황금 기사 갑옷', lv: 15, price: 4750, col:'#e8a020', say:'왕관 투구와 루비, 황금빛 오라' },
+  { name:'수정 갑옷', lv: 18, price: 6250, col:'#6ac8ff', say:'투명한 수정이 반짝반짝, 빛의 망토' },
+  { name:'불꽃 용 갑옷', lv: 21, price: 8000, col:'#d0383a', say:'용의 뿔과 날개, 활활 타는 불꽃 오라' },
+  { name:'무지개 전설 갑옷', lv: 25, price: 10000, col:'#ff6fb8', say:'무지개 날개와 천사 고리, 전설의 갑옷!' },
 ];
 // what each skill level adds (the numbers grow every level too)
-const SKILL_LV_TXT = ['', '기본 기술', '위력이 세진다', '반짝반짝 별가루', '시작할 때 충격파 고리', '별똥별 꼬리', '끝날 때 쾅! 충격파', '황금 불꽃 오라', '황금 잔상 + 큰 충격파', '양쪽으로 초승달 베기', '무지개 오라 + 필살 컷인'];
+const SKILL_LV_TXT = ['', '기본 기술', '위력이 세진다', '반짝반짝 별가루', '시작할 때 충격파 고리', '별똥별 꼬리', '끝날 때 쾅! 충격파', '황금 불꽃 오라', '황금 잔상 + 큰 충격파', '양쪽으로 초승달 베기', '무지개 오라 + 무지개 폭발'];
 const skMul = lv => ({ d: 1 + (lv - 1) * .12, r: 1 + (lv - 1) * .06, cd: 1 - (lv - 1) * .03 });
-const skNeedLv = lv => lv * 2 - 2;   // character level needed to raise a skill from lv to lv + 1 (it costs lv stars)
+const skNeedLv = lv => lv * 2 - 2;   // character level needed to raise a skill from lv to lv + 1
+const skCost = lv => lv * 5;   // stars it costs to raise a skill from lv to lv + 1
 const DIFFS = [null,
   { name:'보통', hp: 1, dmg: 1, rw: 1, col:'#5fb57e' },
   { name:'어려움', hp: 1.5, dmg: 1.2, rw: 1.5, col:'#5f86d6' },
@@ -938,10 +940,18 @@ for (const id of ['first', 'second', 'third']) {
   if (!p.sk || typeof p.sk !== 'object') p.sk = {};
   p.sk.K = clamp(p.sk.K | 0, 1, MAX_SK); p.sk.L = clamp(p.sk.L | 0, 1, MAX_SK);
   if (!p.cl || typeof p.cl !== 'object') p.cl = {};
+  p.made = p.made ? 1 : 0; p.at = +p.at || 0;
   SAVE.chars[id] = p;
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(() => {}, () => {}); } catch (_) {}   // ask the browser not to clear it
 const prog = id => SAVE.chars[id] || SAVE.chars.first;
+function hasSave(id) { const p = prog(id); return !!(p.made || p.xp || p.coins || p.stars || p.armor || p.own || p.sk.K > 1 || p.sk.L > 1 || Object.keys(p.cl).length); }
+const anySave = () => ['first', 'second', 'third'].some(hasSave);
+function resetChar(id) { SAVE.chars[id] = { xp: 0, coins: 0, stars: 0, armor: 0, own: 0, sk: { K: 1, L: 1 }, cl: {}, made: 1, at: Date.now() }; saveNow(); }
+function agoTxt(t) {   // 오늘 / 어제 / N일 전, by calendar day
+  if (!t) return ''; const a = new Date(t), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
+  const d = Math.round((b - a) / 864e5); return d <= 0 ? '오늘' : d === 1 ? '어제' : `${d}일 전`;
+}
 function saveNow() { saveDirty = false; saveT = 0; try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (_) {} }
 function saveTick(dt) { if (saveDirty && (saveT += dt) > 2) saveNow(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveDirty) saveNow(); });
@@ -999,7 +1009,7 @@ function killReward(t) {
 function stageReward() {
   const S = stage.S, rk = stage.rank || 'C';
   const xp = S.bonus ? 60 : { S: 160, A: 120, B: 90, C: 70 }[rk];
-  const coins = S.bonus ? Math.round((stage.snackPts || 0) / 40) : { S: 100, A: 70, B: 50, C: 30 }[rk];
+  const coins = S.bonus ? { S: 150, A: 100, B: 60, C: 30 }[rk] : { S: 100, A: 70, B: 50, C: 30 }[rk];   // bonus stages are short, so they pay like a normal clear
   const stars = (S.bonus ? { S: 2, A: 1, B: 1, C: 0 }[rk] : { S: 3, A: 2, B: 1, C: 1 }[rk]) + (diff - 1);
   for (const h of heroes) {
     if (h.left || !h.earn) continue;
@@ -1028,13 +1038,15 @@ function skProj(p, A) {
 function skillStartFx(h, lv, id) {
   const x = h.x, y = FLOOR + h.z, mid = y - h.bh * .55;
   const cols = lv >= 10 ? RBOW : lv >= 7 ? ['#ffd25e', '#fff36b', '#fff'] : ['#8fd3ff', '#fff', '#cdefff'];
-  pop(x, y - h.bh - 14, `${ACTS[id].name} Lv${lv}`, lv >= 10 ? '#ff8fd8' : lv >= 7 ? '#ffd25e' : '#8fd3ff', 22 + lv);
   if (lv >= 3) sparks(x, mid, 6 + lv * 2, cols);
   if (lv >= 4) { ringFx(x, y, 140 + lv * 14, lv >= 10 ? '#ff8fd8' : lv >= 7 ? '#ffd25e' : '#8fd3ff', true); ringFx(x, mid, 90 + lv * 8, '#fff'); }
   if (lv >= 5) for (let i = 0; i < 4 + lv; i++) parts.push({ type:'star', x, y: mid, vx: rand(-440, 440), vy: rand(-560, -140), life: rand(.5, .8), t: 0, r: rand(6, 11), col: pick(lv >= 10 ? RBOW : ['#fff36b', '#ffd25e', '#fff']) });
   if (lv >= 7) for (let i = 0; i < 12; i++) parts.push({ type:'flame', x: x + rand(-70, 70), y: y - rand(0, 20), vx: rand(-40, 40), vy: rand(-420, -180), life: rand(.4, .6), t: 0, r: rand(10, 18) });
   if (lv >= 9) { slowmo = Math.max(slowmo, .22); flashA = Math.max(flashA, .22); }
-  if (lv >= 10 && id !== 'sL') parts.push({ type:'cutin', x: 0, y: 0, life: .62, t: 0, hid: h.hid, ev: h.evolved ? 1 : 0, text: ACTS[id].name + '!!', rb: 1, ar: h.armor || 0 });
+  if (lv >= 10) {   // rainbow burst (no words)
+    flashA = Math.max(flashA, .3); parts.push({ type:'rays', x, y: mid, life: .35, t: 0, r: 300, n: 22 });
+    for (let i = 0; i < 6; i++) parts.push({ type:'ring', x, y: i % 2 ? mid : y, r: 150 + i * 55, life: .32 + i * .06, t: 0, col: RBOW[i % RBOW.length], flat: !(i % 2) });
+  }
 }
 function skillFinish(h, lv) {   // Lv6+: the skill ends with a shock wave (Lv9 adds crescents both ways, Lv10 a rainbow blast)
   const x = h.x, z = h.z, y = FLOOR + z, mid = y - h.bh * .5;
@@ -1051,7 +1063,6 @@ function skillFinish(h, lv) {   // Lv6+: the skill ends with a shock wave (Lv9 a
       col: lv >= 10 ? pick(RBOW) : '#ffd25e', hb: Hb(0, 0, 0, 0, 10, { fx:'slash', kb:120, stun:.5 }) });
   if (lv >= 10) {
     flashA = Math.max(flashA, .45); slowmo = Math.max(slowmo, .3);
-    pow(x, mid - h.bh * .6, '무지개 폭발!', '#ff8fd8', 64);
     for (let i = 0; i < 40; i++) { const a = rand(0, 6.28), sp = rand(300, 800); parts.push({ type:'confetti', x, y: mid, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 200, life: rand(.7, 1.2), t: 0, r: rand(5, 10), spin: rand(-12, 12), col: pick(RBOW) }); }
     for (let i = 0; i < 7; i++) ringFx(x, y, r * (.5 + i * .12), RBOW[i], true);
   }
@@ -1463,6 +1474,7 @@ function runAct(a, dt) {
   if (a.zAim !== null && a.zAim !== undefined) { const d = a.zAim - a.z; a.z = clamp(a.z + clamp(d, -460 * dt, 460 * dt), 0, ZMAX); }
   if (fr.hit) doHits(a, fr.hit, A);
   if (fr.fx === 'suck') FXF.suckTick(a, dt);
+  if (fr.fx === 'tornado' && a.isHero) FXF.tornadoPull(a, dt);
   const ghost = def.ghost || fr.ghost;
   if (ghost && gameClock - a.lastGhost > .028) { a.ghosts.push({ x: a.x, y: FLOOR + a.z - a.alt, key: a.key(fr.s), s: a.evolvedScale, dir: a.dir, born: gameClock }); a.lastGhost = gameClock; }
   const waiting = (fr.untilLand || def.air) && a.alt > 0;
@@ -1816,11 +1828,71 @@ const FXF = {
   speed(a) { a.speedT = .5; },
   ringBig(a) { ringFx(a.x + a.dir * 90, FLOOR + a.z - 100, 140, '#fff'); burst(a.x + a.dir * 90, FLOOR + a.z - 100, 16, '#ffd25e'); },
   gather(a) { a.gatherT = .32; },
+  kickStart(a) {   // 빠른 발: a gust at the feet, speed lines for the whole flurry
+    a.speedT = .7; ringFx(a.x, FLOOR + a.z, 150, '#ffe27a', true); ringFx(a.x, FLOOR + a.z - a.bh * .5, 90, '#fff'); dust(a.x - a.dir * 30, FLOOR + a.z, 8);
+    for (let i = 0; i < 10; i++) parts.push({ type:'spark', x: a.x + rand(-40, 40), y: FLOOR + a.z - rand(0, 40), vx: -a.dir * rand(150, 420), vy: rand(-260, -60), life: .35, t: 0, col: pick(['#ffe27a', '#fff', '#ff9a3c']) });
+  },
+  kickFlurry(a) {   // every kick: two phantom kicks and a star burst where it lands
+    const y = FLOOR + a.z - a.alt - a.bh * .48, hx = a.x + a.dir * 125, cols = ['#fff', '#ffe27a', '#ff9a3c', '#8fd3ff', '#ff8fb0'];
+    for (let i = 0; i < 2; i++) { const a0 = rand(-1.9, .1); parts.push({ type:'swoosh', x: a.x + a.dir * rand(0, 30), y: y + rand(-35, 30), dir: a.dir, r: rand(80, 125), a0, a1: a0 + rand(1, 1.7), ccw: false, col: pick(cols), w: 11, life: .2, t: 0 }); }
+    parts.push({ type:'ring', x: hx, y: y + rand(-30, 30), r: 64, life: .18, t: 0, col: pick(cols) });
+    for (let i = 0; i < 5; i++) parts.push({ type:'star', x: hx, y: y + rand(-40, 30), vx: a.dir * rand(80, 460), vy: rand(-360, 80), life: rand(.25, .4), t: 0, r: rand(5, 10), col: pick(['#fff36b', '#ffd25e', '#fff', '#ff9a3c']) });
+  },
+  kickFinish(a) {   // the last kick: a flash, zoom and a burst of flames
+    const fx = a.x + a.dir * 140, fy = FLOOR + a.z - a.bh * .55;
+    flashA = Math.max(flashA, .4); slowmo = Math.max(slowmo, .16); hitstop = Math.max(hitstop, .06);
+    Object.assign(cam, { tz: 1.07, tfx: fx, tfy: fy, hold: .25 });
+    parts.push({ type:'rays', x: fx, y: fy, life: .3, t: 0, r: 230, n: 18 });
+    for (const [r, l, c] of [[110, .22, '#fff'], [190, .32, '#ffe27a'], [280, .42, '#ff8a3c']]) parts.push({ type:'ring', x: fx, y: fy, r, life: l, t: 0, col: c });
+    parts.push({ type:'ring', x: a.x, y: FLOOR + a.z, r: 260, life: .4, t: 0, col: '#ff9a3c', flat: true });
+    for (let i = 0; i < 16; i++) parts.push({ type:'flame', x: fx + rand(-30, 30), y: fy + rand(-50, 50), vx: a.dir * rand(200, 700), vy: rand(-300, 100), life: rand(.3, .5), t: 0, r: rand(12, 24) });
+    burst(fx, fy, 18, '#ffd25e');
+  },
+  oilThrow(a) {   // 기름 용액: a splash as the wave leaves the hands
+    const x = a.x + a.dir * 70, y = FLOOR + a.z - 60;
+    ringFx(x, FLOOR + a.z, 130, '#ffcf4a', true);
+    for (let i = 0; i < 14; i++) parts.push({ type:'bubble', x, y: y + rand(-30, 30), vx: a.dir * rand(100, 500), vy: rand(-420, -80), life: rand(.35, .6), t: 0, r: rand(6, 14), col: pick(['rgba(255,214,90,.9)', 'rgba(255,236,150,.9)']), sc: '#c98a1e' });
+  },
+  oilSurf(a) {   // surfing on the oil: spray behind and a shiny trail
+    for (let i = 0; i < 12; i++) parts.push({ type:'bubble', x: a.x - a.dir * rand(10, 60), y: FLOOR + a.z - rand(0, 30), vx: -a.dir * rand(120, 380), vy: rand(-380, -120), life: rand(.3, .5), t: 0, r: rand(5, 11), col: 'rgba(255,214,90,.9)', sc: '#c98a1e' });
+    for (let i = 0; i < 6; i++) parts.push({ type:'star', x: a.x + rand(-60, 60), y: FLOOR + a.z - rand(10, 120), vx: -a.dir * rand(40, 160), vy: rand(-120, 0), life: .45, t: 0, r: rand(5, 9), col: pick(['#fff', '#fff36b', '#ffd6f0', '#bfe6ff']) });
+  },
+  blastCharge(a) {   // 반항 블라스트 wind-up: zoom in, sparks rushing in, rings closing on the mouth
+    FXF.charge(a); a.gatherT = .42; slowmo = Math.max(slowmo, .15);
+    const mx = a.x + a.dir * 70, my = FLOOR + a.z - a.bh * .58;
+    Object.assign(cam, { tz: 1.12, tfx: mx, tfy: my, hold: .45 });
+    for (let i = 0; i < 24; i++) { const ang = rand(0, 6.28), r = rand(160, 300); parts.push({ type:'spark', x: mx + Math.cos(ang) * r, y: my + Math.sin(ang) * r * .7, vx: -Math.cos(ang) * r * 2.2, vy: -Math.sin(ang) * r * 1.5, life: .42, t: 0, col: pick(['#ff7ab0', '#fff', '#c9a6ff', '#ffd25e']) }); }
+    for (let i = 0; i < 10; i++) parts.push({ type:'heart', x: mx + rand(-120, 120), y: my + rand(-90, 90), vx: rand(-60, 60), vy: rand(-120, -20), life: .5, t: 0, r: rand(7, 12) });
+  },
+  blastEnd(a) {   // where the beam ends it bursts
+    const ex = a.x + a.dir * 820, z = a.z, ey = FLOOR + z - a.bh * .55;
+    explode(ex, z, 200, 14, 'hero', 'bomb', a);
+    parts.push({ type:'rays', x: ex, y: ey, life: .35, t: 0, r: 260, n: 20 });
+    for (const [r, l, c] of [[150, .3, '#fff'], [250, .42, '#ff7ab0'], [360, .52, '#c9a6ff']]) parts.push({ type:'ring', x: ex, y: ey, r, life: l, t: 0, col: c });
+    for (let i = 0; i < 18; i++) { const ang = rand(0, 6.28), sp = rand(250, 700); parts.push({ type:'heart', x: ex, y: ey, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 150, life: rand(.5, .8), t: 0, r: rand(7, 13) }); }
+    flashA = Math.max(flashA, .35);
+  },
+  tornadoPull(a, dt) {   // 꼬리 넘기기 pulls nearby minions into the whirl
+    for (const e of actors) if (isFoe(e) && !e.def.boss && !e.def.prop && !e.dead && e.state !== 'held') {
+      const dx = a.x - e.x, dz = a.z - e.z;
+      if (Math.abs(dx) < 380 && Math.abs(dz) < 140 && Math.abs(dx) > 60) { e.x += Math.sign(dx) * 260 * dt; e.z = clamp(e.z + Math.sign(dz) * Math.min(Math.abs(dz), 90 * dt), 0, ZMAX); }
+    }
+    if (Math.random() < .7) { const ang = rand(0, 6.28), r = rand(220, 360); parts.push({ type:'star', x: a.x + Math.cos(ang) * r, y: FLOOR + a.z - rand(20, 260), vx: -Math.cos(ang) * r * 2, vy: rand(-80, 40), life: .4, t: 0, r: rand(5, 10), col: pick(['#ff8fa3', '#fff', '#ffd25e', '#e0475a']) }); }
+  },
+  tailBurst(a) {   // the whirl bursts outward
+    const x = a.x, y = FLOOR + a.z;
+    flashA = Math.max(flashA, .35); hitstop = Math.max(hitstop, .06);
+    parts.push({ type:'rays', x, y: y - 130, life: .35, t: 0, r: 330, n: 24 });
+    for (const [r, l, c] of [[180, .3, '#fff'], [300, .42, '#ff8fa3'], [420, .55, '#e0475a']]) parts.push({ type:'ring', x, y, r, life: l, t: 0, col: c, flat: true });
+    ringFx(x, y - 130, 240, '#fff');
+    for (let i = 0; i < 36; i++) { const ang = rand(0, 6.28), sp = rand(300, 850); parts.push({ type:'confetti', x, y: y - 130, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 200, life: rand(.6, 1), t: 0, r: rand(5, 10), spin: rand(-12, 12), col: pick(['#ff8fa3', '#e0475a', '#fff', '#ffd25e', '#ffc7e0']) }); }
+    dust(x, y, 16);
+  },
   rushCharge(a) {   // stamping feet before the charge
     a.gatherT = .22; dust(a.x - a.dir * 30, FLOOR + a.z, 8); ringFx(a.x, FLOOR + a.z, 130, '#ff9a3c', true);
     for (let i = 0; i < 10; i++) parts.push({ type:'flame', x: a.x + rand(-40, 40), y: FLOOR + a.z - rand(0, a.bh), vx: -a.dir * rand(60, 200), vy: rand(-220, -80), life: .35, t: 0, r: rand(10, 18) });
   },
-  rush(a) { a.rushT = .55; a.speedT = .55; pow(a.x + a.dir * 120, FLOOR + a.z - a.bh - 30, '우오오오!', '#ff8a3c', 44); },
+  rush(a) { a.rushT = .55; a.speedT = .55; },
   rushImpact(a) {   // the crash at the end of the charge
     const fx = a.x + a.dir * 150, fy = FLOOR + a.z - a.bh * .5;
     flashA = Math.max(flashA, .55); slowmo = Math.max(slowmo, .28); hitstop = Math.max(hitstop, .08);
@@ -1886,6 +1958,10 @@ const FXF = {
     if (Math.random() < .6) parts.push({ type:'dust', x: a.x + a.dir * rand(220, 480), y: FLOOR + a.z - rand(20, 160), vx: -a.dir * 600, vy: 0, life: .4, t: 0, r: rand(6, 12) });
   },
 };
+function oilSplash(x, z) {
+  ringFx(x, FLOOR + z, 200, '#ffcf4a', true);
+  for (let i = 0; i < 18; i++) parts.push({ type:'bubble', x: x + rand(-50, 50), y: FLOOR + z - rand(10, 60), vx: rand(-420, 420), vy: rand(-560, -160), life: rand(.4, .7), t: 0, r: rand(6, 14), col: pick(['rgba(255,214,90,.9)', 'rgba(255,236,150,.9)', 'rgba(255,190,70,.9)']), sc: '#c98a1e' });
+}
 function explode(x, z, r, dmg, team, fx = 'bomb', owner = null) {
   if (XM) { dmg *= XM.skd; r *= XM.skr; }
   parts.push({ type:'boom', x, y: FLOOR + z - 40, r, life: .45, t: 0, col: fx === 'clean' ? '#8fd3ff' : fx === 'ball' ? '#ffb3d1' : '#ffb36b' });
@@ -1899,8 +1975,12 @@ function explode(x, z, r, dmg, team, fx = 'bomb', owner = null) {
 
 // =================================================================== projectiles
 const SPAWN = {
-  oilwave(a) { projs.push({ kind:'oil', team:'hero', owner: a, x: a.x + a.dir * 60, z: a.z, alt: 0, vx: a.dir * 760, vz: 0, va: 0, r: 70, h: 80, life: .8, t: 0, pierce: true,
-    hb: Hb(0, 0, 0, 120, 6, { fx:'heavy', kb:200, down:true }), onEnd: p => hazards.push({ x: p.x, z: p.z, w: 220, life: 6, t: 0 }) }); },
+  oilwave(a) { projs.push({ kind:'oil', team:'hero', owner: a, x: a.x + a.dir * 60, z: a.z, alt: 0, vx: a.dir * 760, vz: 0, va: 0, r: 95, h: 150, life: .8, t: 0, pierce: true, dz: 70,
+    hb: Hb(0, 0, 0, 150, 8, { fx:'heavy', kb:240, down:true }), onEnd: p => { hazards.push({ x: p.x, z: p.z, w: 300, life: 7, t: 0 }); oilSplash(p.x, p.z); } }); },
+  fireKick(a) {   // 빠른 발 finish: a flaming crescent flies down the lane
+    projs.push({ kind:'crescent', team:'hero', owner: a, x: a.x + a.dir * 120, z: a.z, alt: a.bh * .5, vx: a.dir * 1150, vz: 0, va: 0, r: 96, h: 280, life: .5, t: 0, pierce: true, dz: 64, tilt: -.35, big: 1, col: '#ff9a3c', fire: 1,
+      hb: Hb(0, 0, 0, 0, 10, { fx:'kick', kb:320, down:true, big:true }) });
+  },
   rushWave(a) {   // three golden shock spikes race on along the floor after the crash
     for (const vz of [-170, 0, 170]) projs.push({ kind:'gshock', team:'hero', owner: a, x: a.x + a.dir * 170, z: a.z, alt: 0, vx: a.dir * 980, vz, va: 0, r: 60, h: 200, life: .55, t: 0, pierce: true, dz: 60,
       hb: Hb(0, 0, 0, 0, 14, { fx:'heavy', kb:320, lift:500, down:true, big:true }) });
@@ -2012,7 +2092,11 @@ function updateProjs(dt) {
     if (p.kind === 'bigball' && Math.random() < .7) parts.push({ type:'spark', x: p.x + rand(-p.r, p.r) * .7, y: FLOOR + p.z - p.alt - rand(0, p.r * 1.4), vx: -p.vx * .1, vy: rand(-80, 20), life: .4, t: 0, col: pick(['#ff7ab0', '#ffd25e', '#7ad0ff', '#fff']) });
     if (p.kind === 'gshock' && Math.random() < .9) { dust(p.x, FLOOR + p.z, 1); if (Math.random() < .5) parts.push({ type:'flame', x: p.x + rand(-20, 20), y: FLOOR + p.z - rand(10, 120), vx: p.vx * .1, vy: rand(-200, -80), life: .3, t: 0, r: rand(10, 18) }); }
     if (p.kind === 'crescent' && Math.random() < .8) parts.push({ type:'spark', x: p.x, y: FLOOR + p.z - p.alt + rand(-p.r, p.r), vx: -p.vx * .15, vy: rand(-40, 40), life: .25, t: 0, col: pick(['#cdefff', '#fff', '#8fd3ff']) });
-    if (p.kind === 'oil' && Math.random() < .7) parts.push({ type:'spark', x: p.x, y: FLOOR + p.z - rand(0, 40), vx: -p.vx * .1, vy: rand(-120, -20), life: .4, t: 0, col: '#f3c85a' });
+    if (p.kind === 'oil') {   // drips, bubbles and glints off the wave
+      if (Math.random() < .8) parts.push({ type:'bubble', x: p.x + rand(-60, 40) * Math.sign(p.vx), y: FLOOR + p.z - rand(20, 130), vx: -p.vx * .15 + rand(-60, 60), vy: rand(-260, -60), life: rand(.35, .55), t: 0, r: rand(6, 13), col: pick(['rgba(255,214,90,.9)', 'rgba(255,236,150,.9)', 'rgba(255,190,70,.9)']), sc: '#c98a1e' });
+      if (Math.random() < .35) parts.push({ type:'star', x: p.x + rand(-40, 40), y: FLOOR + p.z - rand(40, 140), vx: 0, vy: -60, life: .3, t: 0, r: rand(5, 9), col: pick(['#fff', '#fff36b', '#ffd6f0']) });
+    }
+    if (p.fire && Math.random() < .9) parts.push({ type:'flame', x: p.x - Math.sign(p.vx) * rand(0, 50), y: FLOOR + p.z - p.alt + rand(-p.r * .8, p.r * .8), vx: -p.vx * .2, vy: rand(-160, -40), life: .32, t: 0, r: rand(12, 22) });
     if (p.kind === 'shock' && Math.random() < .8) dust(p.x, FLOOR + p.z, 1);
     if (p.kind === 'pea' && p.alt <= 10) { p.alt = 10; p.va = Math.abs(p.va) * .5; }
     if (p.homing && p.t > .12) {   // steer toward the nearest monster
@@ -2093,9 +2177,20 @@ function drawProj(p) {
     ctx.lineWidth = p.big ? 34 : 22; ctx.strokeStyle = OL; ctx.beginPath(); ctx.arc(-R * .55, 0, R, -1.15, 1.15); ctx.stroke();
     ctx.lineWidth = p.big ? 26 : 16; ctx.strokeStyle = p.col || '#8fd3ff'; ctx.beginPath(); ctx.arc(-R * .55, 0, R, -1.15, 1.15); ctx.stroke();
     ctx.lineWidth = p.big ? 10 : 6; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(-R * .55 + 4, 0, R, -1, 1); ctx.stroke();
-  } else if (p.kind === 'oil') {
-    ctx.fillStyle = '#f3c85a'; ctx.beginPath(); ctx.ellipse(0, -10, p.r, 26, 0, 0, 7); ctx.fill(); ctx.stroke();
-    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(-p.r * .6 + i * 30, -30 - (i % 2) * 14, 10, 0, 7); ctx.fill(); ctx.stroke(); }
+  } else if (p.kind === 'oil') {   // a tall glossy golden wave curling forward, with a rainbow sheen
+    const d = Math.sign(p.vx) || 1, R = p.r, Hw = 120 + 14 * Math.sin(p.t * 18); ctx.scale(d, 1);
+    ctx.lineWidth = 4.5; ctx.strokeStyle = OL;
+    const g = ctx.createLinearGradient(0, -Hw, 0, 0); g.addColorStop(0, '#fff3b0'); g.addColorStop(.45, '#ffcf4a'); g.addColorStop(1, '#e89a1c');
+    ctx.beginPath(); ctx.moveTo(-R * 1.3, 0); ctx.quadraticCurveTo(-R * .9, -Hw * .35, -R * .2, -Hw * .8);
+    ctx.quadraticCurveTo(R * .35, -Hw * 1.1, R * .75, -Hw * .78); ctx.quadraticCurveTo(R * .95, -Hw * .55, R * .6, -Hw * .5);
+    ctx.quadraticCurveTo(R * .5, -Hw * .2, R * .9, 0); ctx.closePath(); ctx.fillStyle = g; ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.clip(); ctx.globalAlpha = .45; ctx.lineWidth = 7;
+    for (let i = 0; i < 5; i++) { ctx.strokeStyle = `hsl(${(p.t * 400 + i * 60) % 360},95%,70%)`; ctx.beginPath(); ctx.arc(-R * .2, Hw * .1, Hw * (.55 + i * .1), -2.4, -.7); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(-R * .1, -Hw * .72, R * .32, 7, -.5, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(R * .55, -Hw * .7, 9, 5, .4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffcf4a'; ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) { const bx = R * (.75 - i * .18), by = -Hw * (.95 + .12 * Math.sin(p.t * 20 + i)); ctx.beginPath(); ctx.arc(bx, by, 8 - i, 0, 7); ctx.fill(); ctx.stroke(); }
   } else if (p.kind === 'dust') {
     ctx.rotate(p.t * 4); ctx.fillStyle = '#d9d4dd';
     for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(Math.cos(i * 1.3) * 22, Math.sin(i * 1.3) * 16, 20, 0, 7); ctx.fill(); ctx.stroke(); }
@@ -2377,22 +2472,29 @@ function drawPoop(x, y, s = 1, eyes = true) {   // 💩 with a face
 function drawBeam(a) {
   const y = FLOOR + a.z - a.alt - a.bh * .58, x0 = a.x + a.dir * 70, len = 1100 * Math.min(1, (.6 - a.beamT) * 8 + .2), k = a.beamT / .6;
   ctx.save(); ctx.translate(x0, y); ctx.scale(a.dir, 1);
-  const hgt = 70 + 30 * Math.sin(gameClock * 50);
+  const hgt = 86 + 30 * Math.sin(gameClock * 50);
   const g = ctx.createLinearGradient(0, -hgt, 0, hgt); g.addColorStop(0, 'rgba(255,90,140,0)'); g.addColorStop(.25, 'rgba(255,90,140,.9)'); g.addColorStop(.5, '#fff'); g.addColorStop(.75, 'rgba(255,90,140,.9)'); g.addColorStop(1, 'rgba(255,90,140,0)');
   ctx.globalAlpha = Math.min(1, k * 3); ctx.fillStyle = g; ctx.fillRect(0, -hgt, len, hgt * 2);
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
   for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(0, s * hgt * .4); for (let x = 0; x < len; x += 40) ctx.lineTo(x, s * hgt * (.35 + .15 * Math.sin(x * .05 + gameClock * 40))); ctx.stroke(); }
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 50 + 10 * Math.sin(gameClock * 40), 0, 7); ctx.fill();
+  ctx.lineWidth = 9;   // rings rushing down the beam
+  for (let i = 0; i < 6; i++) { const rx = (gameClock * 1500 + i * 190) % Math.max(1, len); ctx.strokeStyle = ['#fff', '#ffc7e0', '#c9a6ff'][i % 3]; ctx.globalAlpha = Math.min(1, k * 3) * (1 - rx / 1200); ctx.beginPath(); ctx.ellipse(rx, 0, 22, hgt * 1.25, 0, 0, 7); ctx.stroke(); }
+  ctx.globalAlpha = Math.min(1, k * 3);
+  const tg = ctx.createRadialGradient(len, 0, 10, len, 0, 140); tg.addColorStop(0, '#fff'); tg.addColorStop(.4, 'rgba(255,140,190,.8)'); tg.addColorStop(1, 'rgba(201,166,255,0)');
+  ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(len, 0, 140 + 20 * Math.sin(gameClock * 30), 0, 7); ctx.fill();
   ctx.restore();
   if (Math.random() < .7) sparks(a.x + a.dir * rand(100, 900), y + rand(-50, 50), 1, ['#ff7ab0', '#fff', '#ffd25e']);
 }
 function drawTornado(a) {
   const y = FLOOR + a.z - a.alt;
   ctx.save(); ctx.globalAlpha = .75;
-  for (let i = 0; i < 5; i++) {
-    const r = 70 + i * 26, h = y - 30 - i * 44;
-    ctx.strokeStyle = i % 2 ? '#e0475a' : '#fff'; ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.ellipse(a.x, h, r, r * .32, 0, gameClock * 14 + i, gameClock * 14 + i + 4); ctx.stroke();
+  const cg = ctx.createLinearGradient(0, y - 320, 0, y); cg.addColorStop(0, 'rgba(255,199,224,.35)'); cg.addColorStop(1, 'rgba(224,71,90,.12)');
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(a.x - 70, y - 10); ctx.lineTo(a.x - 200, y - 320); ctx.lineTo(a.x + 200, y - 320); ctx.lineTo(a.x + 70, y - 10); ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 8; i++) {
+    const r = 70 + i * 20, h = y - 24 - i * 38;
+    ctx.strokeStyle = ['#fff', '#e0475a', '#ffc7e0', '#ff8fa3'][i % 4]; ctx.lineWidth = 8 - i * .4;
+    ctx.beginPath(); ctx.ellipse(a.x, h, r, r * .3, 0, gameClock * 16 + i * .8, gameClock * 16 + i * .8 + 4.2); ctx.stroke();
   }
   ctx.restore();
 }
@@ -2678,7 +2780,10 @@ function drawRoomTitle(dim) {
   if (img.complete) ctx.drawImage(img, 900, 0, 1280, 720, 0, 0, W, H);
   ctx.fillStyle = `rgba(30,24,40,${dim})`; ctx.fillRect(0, 0, W, H);
 }
-const TITLE_ITEMS = NET_OK ? [['혼자 모험', 'start'], ['둘이 모험 (기기 2대)', 'duo'], ['무한 모드', 'endless'], ['조작법', 'howto']] : [['모험 시작!', 'start'], ['무한 모드', 'endless'], ['조작법', 'howto']];
+const TITLE_ITEMS = NET_OK ? [['새로 하기', 'new'], ['이어 하기', 'cont'], ['둘이 모험 (기기 2대)', 'duo'], ['무한 모드', 'endless'], ['조작법', 'howto']]
+  : [['새로 하기', 'new'], ['이어 하기', 'cont'], ['무한 모드', 'endless'], ['조작법', 'howto']];
+let selMode = 'any', confirmNew = null, confSel = 1, mapBotN = 0;   // select screen: 'new' | 'cont' | 'any' (endless, two devices)
+if (anySave()) menuSel = 1;
 function sceneTitle() {
   Music.want = 'title';
   const n = TITLE_ITEMS.length;
@@ -2695,16 +2800,21 @@ function sceneTitle() {
   T('엄마 고질라', 900, 130, 92, '#ffd25e', { sw: 12 });
   T('대모험', 900, 228, 76, '#ff8a4c', { sw: 11 });
   T('쫄병을 무찌르고 엄마·아빠 고질라에게 도전!', 900, 296, 26, '#fff', { hand: true, sw: 6 });
-  const gap = n > 3 ? 76 : n > 2 ? 84 : 92, bh = n > 3 ? 62 : n > 2 ? 68 : 72;
-  TITLE_ITEMS.forEach(([lab, act], i) => button(lab, 690, 340 + i * gap, 420, bh, i === menuSel, () => { menuSel = i; choose(act); }, n > 2 ? 30 : 34));
+  const gap = n > 4 ? 62 : n > 3 ? 76 : n > 2 ? 84 : 92, bh = n > 4 ? 52 : n > 3 ? 62 : n > 2 ? 68 : 72, saved = anySave();
+  TITLE_ITEMS.forEach(([lab, act], i) => button(act === 'cont' && !saved ? '이어 하기 (기록 없음)' : lab, 690, (n > 4 ? 324 : 340) + i * gap, 420, bh, i === menuSel, () => { menuSel = i; choose(act); }, n > 4 ? 28 : n > 2 ? 30 : 34));
   const best = loadBest(); if (best.wave) T(`무한 모드 최고 기록: 웨이브 ${best.wave}`, 900, 655, 22, '#ffd25e', { hand: true, sw: 5 });
   T('원작: 동화책 『엄마 고질라 1』', 900, 690, 22, '#fff', { hand: true, sw: 5 });
 }
 function choose(act) {
   SFX.select();
   if (act === 'howto') scene = 'howto';
-  else if (act === 'duo') { gameMode = 'story'; scene = 'lobby'; lobbySel = 0; netPrep().catch(() => {}); }
-  else { gameMode = act === 'endless' ? 'endless' : 'story'; scene = 'select'; sel = 0; }
+  else if (act === 'duo') { gameMode = 'story'; selMode = 'any'; scene = 'lobby'; lobbySel = 0; netPrep().catch(() => {}); }
+  else if (act === 'cont') {
+    if (!anySave()) { say('아직 저장된 캐릭터가 없어요. 새로 하기로 시작해요!'); return; }
+    gameMode = 'story'; selMode = 'cont'; scene = 'select'; confirmNew = null;
+    let best = -1; SIBS.forEach((id, i) => { if (hasSave(id) && prog(id).at >= best) { best = prog(id).at; sel = i; } });   // the one played last
+  }
+  else { gameMode = act === 'endless' ? 'endless' : 'story'; selMode = act === 'new' ? 'new' : 'any'; scene = 'select'; sel = 0; confirmNew = null; }
 }
 function sceneHowto() {
   if (menuKey.ok() || menuKey.back()) scene = 'title';
@@ -2723,28 +2833,48 @@ function sceneHowto() {
 const SIBS = ['first', 'second', 'third'];
 function sceneSelect() {
   Music.want = 'title';
-  const net = !!NET.role, me = NET.me;
-  if (menuKey.back()) { if (net) netLeave(); else scene = 'title'; return; }
-  if (menuKey.left()) { sel = (sel + 2) % 3; myPick = null; SFX.select(); }
-  if (menuKey.right()) { sel = (sel + 1) % 3; myPick = null; SFX.select(); }
-  if (menuKey.ok()) { if (!net) { soloPick(SIBS[sel]); return; } myPick = SIBS[sel]; SFX.select(); }
+  const net = !!NET.role, me = NET.me, mode = net ? 'any' : selMode;
+  if (confirmNew && !net) {
+    if (menuKey.back()) { confirmNew = null; SFX.select(); }
+    else if (menuKey.left() || menuKey.right()) { confSel = 1 - confSel; SFX.select(); }
+    else if (menuKey.ok()) { if (confSel === 0) { const id = confirmNew; confirmNew = null; startNew(id); return; } confirmNew = null; SFX.select(); }
+  } else {
+    if (menuKey.back()) { if (net) netLeave(); else scene = 'title'; return; }
+    if (menuKey.left()) { sel = (sel + 2) % 3; myPick = null; SFX.select(); }
+    if (menuKey.right()) { sel = (sel + 1) % 3; myPick = null; SFX.select(); }
+    if (menuKey.ok()) { if (!net) { soloPick(SIBS[sel]); return; } myPick = SIBS[sel]; SFX.select(); }
+  }
   // the other player's cursor and choice (host: from the guest's messages, guest: from the host's)
   const other = !net ? null : NET.role === 'host' ? { sel: NET.rsel.sel, pick: NET.rsel.rd === NET.rd ? NET.rsel.pick : null } : NET.hsel;
   if (NET.role === 'host' && myPick && other.pick) { if (gameMode === 'endless') beginGame([myPick, other.pick]); else { NET.picks = [myPick, other.pick]; goMap(myPick); } return; }
   drawRoomTitle(.45);
-  T((net ? `누구로 모험할까? (나는 ${me + 1}P)` : '누구로 모험할까?') + (gameMode === 'endless' ? ' · 무한 모드' : ''), 640, 58, 46, '#ffd25e', { sw: 9 });
+  T(net ? `누구로 모험할까? (나는 ${me + 1}P)` + (gameMode === 'endless' ? ' · 무한 모드' : '') : mode === 'new' ? '새로 하기 · 누구로 시작할까?' : mode === 'cont' ? '이어 하기 · 누구로 할까?' : '누구로 모험할까? · 무한 모드', 640, 58, 46, '#ffd25e', { sw: 9 });
   SIBS.forEach((id, i) => {
     const d = HEROES[id], x = 105 + i * 370, y = 112, w = 330, h = 480, on = i === sel;
     rr(x + 5, y + 7, w, h, 22); ctx.fillStyle = 'rgba(52,48,58,.25)'; ctx.fill();
     rr(x, y, w, h, 22); ctx.fillStyle = on ? '#fff6cf' : '#fffaf0'; ctx.fill(); ctx.lineWidth = on ? 7 : 4; ctx.strokeStyle = on ? PCOL[me] : OL; ctx.stroke();
     ctx.save(); rr(x, y, w, h, 22); ctx.clip(); ctx.fillStyle = d.col; ctx.globalAlpha = .25; ctx.fillRect(x, y, w, h * .62); ctx.globalAlpha = 1;
     const pose = on ? (Math.floor(performance.now() / 380) % 4 === 0 ? 'c1b' : Math.floor(performance.now() / 380) % 4 === 2 ? 'c3b' : 'idle') : 'idle';
-    drawHeroAt(`${d.pre}_${pose}`, x + w / 2, y + h * .6, d.sc * 1.25 * (on ? 1.04 : 1), 1, prog(id).armor); ctx.restore();
-    rr(x + 14, y + 14, 92, 38, 13); ctx.fillStyle = '#ffd25e'; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = OL; ctx.stroke(); T(`Lv ${lvOf(prog(id).xp)}`, x + 60, y + 34, 24, OL, { sw: 0 });
+    const pr = prog(id), sv = hasSave(id), fresh = mode === 'new';
+    drawHeroAt(`${d.pre}_${pose}`, x + w / 2, y + h * .6, d.sc * 1.25 * (on ? 1.04 : 1), 1, fresh ? 0 : pr.armor); ctx.restore();
+    rr(x + 14, y + 14, 92, 38, 13); ctx.fillStyle = '#ffd25e'; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = OL; ctx.stroke(); T(`Lv ${fresh ? 1 : lvOf(pr.xp)}`, x + 60, y + 34, 24, OL, { sw: 0 });
     T(d.full, x + w / 2, y + h * .69, 32, '#fff', { sw: 6 });
-    ctx.font = '700 20px "Gaegu", sans-serif'; const bw = ctx.measureText(d.blurb).width;
-    T(d.blurb, x + w / 2, y + h * .8, Math.min(20, 20 * (w - 24) / bw), OL, { hand: true, sw: 0 });
-    T('체력 ' + '★'.repeat(Math.round(d.hp / 70)) + '  속도 ' + '★'.repeat(Math.round(d.spd / 80)), x + w / 2, y + h * .9, 18, '#6f6a76', { hand: true, sw: 0 });
+    if (mode === 'cont' && sv) {   // what this character has saved
+      coinIcon(x + 62, y + h * .8, 13); T(String(pr.coins), x + 80, y + h * .8 + 1, 24, OL, { align: 'left', sw: 0 });
+      starShape(x + 196, y + h * .8, 14, '#fff36b'); T(String(pr.stars), x + 214, y + h * .8 + 1, 24, OL, { align: 'left', sw: 0 });
+      T(`깬 곳 ${Object.keys(pr.cl).length}/${STAGES.length}` + (pr.at ? `  ·  ${agoTxt(pr.at)}` : ''), x + w / 2, y + h * .9, 20, '#6f6a76', { hand: true, sw: 0 });
+    } else if (mode === 'cont') {
+      T('아직 기록이 없어요', x + w / 2, y + h * .82, 24, '#a39dab', { hand: true, sw: 0 });
+    } else {
+      ctx.font = '700 20px "Gaegu", sans-serif'; const bw = ctx.measureText(d.blurb).width;
+      T(d.blurb, x + w / 2, y + h * .8, Math.min(20, 20 * (w - 24) / bw), OL, { hand: true, sw: 0 });
+      T('체력 ' + '★'.repeat(Math.round(d.hp / 70)) + '  속도 ' + '★'.repeat(Math.round(d.spd / 80)), x + w / 2, y + h * .9, 18, '#6f6a76', { hand: true, sw: 0 });
+    }
+    if (mode === 'cont' && !sv) { rr(x, y, w, h, 22); ctx.fillStyle = 'rgba(240,236,244,.55)'; ctx.fill(); }
+    if (fresh && sv) {   // starting over wipes this one
+      ctx.save(); ctx.translate(x + w - 70, y + 34); ctx.rotate(.08); rr(-64, -19, 128, 38, 12); ctx.fillStyle = '#e8604f'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = OL; ctx.stroke();
+      T(`기록 Lv ${lvOf(pr.xp)}`, 0, 1, 21, '#fff', { sw: 0 }); ctx.restore();
+    }
     if (net) {   // who is pointing at this card, and who has locked it in
       const tags = []; if (on) tags.push(me); if (other && other.sel === i) tags.push(1 - me); tags.sort();
       tags.forEach((p, k) => { const bx = x + w / 2 + (k - (tags.length - 1) / 2) * 100; rr(bx - 46, y - 24, 92, 40, 14); ctx.fillStyle = PCOL[p]; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = OL; ctx.stroke(); T(`${p + 1}P${p === me ? ' 나' : ''}`, bx, y - 3, 23, '#fff', { sw: 0 }); });
@@ -2753,11 +2883,26 @@ function sceneSelect() {
     }
     ui.push({ x, y, w, h, fn: () => { if (sel === i) { if (net) myPick = id; else soloPick(id); } else { sel = i; myPick = null; } } });
   });
-  const hint = !net ? '◀ ▶ 로 고르고 J / 엔터, 또는 카드를 두 번 탭' : !myPick ? '고른 카드를 한 번 더 탭(J)하면 준비 완료!' : !other.pick ? '친구가 고르는 중…' : '출발!';
+  const hint = !net ? (mode === 'new' ? '고른 카드를 한 번 더 탭하면 Lv 1부터 새로 시작!' : mode === 'cont' ? '고른 카드를 한 번 더 탭하면 이어서 모험!' : '◀ ▶ 로 고르고 J / 엔터, 또는 카드를 두 번 탭') : !myPick ? '고른 카드를 한 번 더 탭(J)하면 준비 완료!' : !other.pick ? '친구가 고르는 중…' : '출발!';
   T(hint, 640, 630, 26, '#fff', { hand: true, sw: 5 });
   button(net ? '나가기' : '뒤로', 40, 648, 140, 54, false, () => { if (net) netLeave(); else scene = 'title'; }, 26);
   if (net && NET.role === 'host') button(gameMode === 'endless' ? '모드: 무한 모드' : '모드: 이야기', 1010, 648, 240, 54, false, () => { gameMode = gameMode === 'endless' ? 'story' : 'endless'; myPick = null; }, 24);
   else if (net) T(gameMode === 'endless' ? '모드: 무한 모드' : '모드: 이야기', 1130, 675, 24, '#fff', { hand: true, sw: 5 });
+  if (confirmNew && !net) drawConfirmNew();
+}
+function startNew(id) { resetChar(id); SFX.evoBoom(); goMap(id); say(`${HEROES[id].name}, Lv 1부터 새 모험 시작!`); }
+function drawConfirmNew() {   // "start over?" box: the safe answer (취소) is picked first
+  const id = confirmNew, d = HEROES[id], p = prog(id);
+  ui.push({ x: 0, y: 0, w: W, h: H, fn: () => {} });
+  ctx.fillStyle = 'rgba(30,24,40,.6)'; ctx.fillRect(0, 0, W, H);
+  rr(300, 150, 680, 410, 30); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.lineWidth = 7; ctx.strokeStyle = OL; ctx.stroke();
+  drawHeroAt(`${d.pre}_idle`, 420, 420, d.sc * .95, 1, p.armor);
+  T(`${d.name}를 처음부터 할까요?`, 700, 216, 38, OL, { sw: 0 });
+  T(`지금 기록: Lv ${lvOf(p.xp)} · 코인 ${p.coins} · 별 ${p.stars}`, 700, 276, 26, '#5f86d6', { hand: true, sw: 0 });
+  T(p.armor ? `${ARMORS[p.armor].name}도 사라져요!` : '깬 스테이지도 모두 사라져요!', 700, 318, 26, '#e8604f', { hand: true, sw: 0 });
+  T('지운 기록은 되돌릴 수 없어요', 700, 356, 24, '#8a8292', { hand: true, sw: 0 });
+  button('처음부터!', 520, 420, 200, 80, confSel === 0, () => { confirmNew = null; startNew(id); }, 32);
+  button('취소', 740, 420, 200, 80, confSel === 1, () => { confirmNew = null; SFX.select(); }, 32);
 }
 function beginGame(ids, si, d) {
   if (typeof ids === 'string') ids = [ids];
@@ -2775,10 +2920,16 @@ const MAP_XY = [[478, 440], [628, 250], [790, 420], [948, 236], [1076, 420], [11
 function goMap(id) {
   mapHero = id; scene = 'map'; heroes = []; actors = []; stage = null; bossRef = null; dialog = null; paused = false; gameOver = null; superFX = null;
   const p = prog(id); mapSel = 0; for (let i = 0; i < STAGES.length; i++) if (stageOpen(p, i)) mapSel = i;
+  p.made = 1; p.at = Date.now(); mapBotN = 0;
   saveNow();
 }
 function hostToSelect() { scene = 'select'; myPick = null; NET.rd++; NET.rsel = { sel: 0, pick: null, rd: -1 }; NET.picks = null; heroes = []; actors = []; stage = null; bossRef = null; }
-function soloPick(id) { if (gameMode === 'endless') beginGame(id); else goMap(id); }
+function soloPick(id) {
+  if (gameMode === 'endless') { beginGame(id); return; }
+  if (selMode === 'new') { if (hasSave(id)) { confirmNew = id; confSel = 1; SFX.select(); } else startNew(id); return; }
+  if (selMode === 'cont' && !hasSave(id)) { say('이 캐릭터는 아직 기록이 없어요. 새로 하기로 시작해요!'); return; }
+  goMap(id);
+}
 function mapStart() {
   const p = prog(mapHero); if (!stageOpen(p, mapSel)) return;
   const d = clamp(mapDiff[mapSel] || 1, 1, diffMax(p, mapSel));
@@ -2811,7 +2962,11 @@ function sceneMap() {
   Music.want = 'title';
   if (NET.role === 'guest') { scene = 'wait'; return; }
   const p = prog(mapHero), d = HEROES[mapHero], n = STAGES.length, now = performance.now() / 1000;
-  const duoHost = NET.role === 'host' && NET.connected, back = () => { if (duoHost) hostToSelect(); else scene = 'select'; };
+  const duoHost = NET.role === 'host' && NET.connected, back = () => {
+    if (duoHost) { hostToSelect(); return; }
+    saveNow(); scene = 'title'; menuSel = 1; say(`${d.name}의 기록을 저장했어요!`); SFX.select();
+  };
+  if (bot.on && ++mapBotN > 40) { mapStart(); return; }   // test bot: go on to the next stage
   if (menuKey.back()) { back(); return; }
   if (menuKey.left()) for (let i = mapSel - 1; i >= 0; i--) if (stageOpen(p, i)) { mapSel = i; SFX.select(); break; }
   if (menuKey.right() && mapSel + 1 < n && stageOpen(p, mapSel + 1)) { mapSel++; SFX.select(); }
@@ -2832,7 +2987,7 @@ function sceneMap() {
   T(`${ACTS[d.K].name}  Lv ${p.sk.K}`, 195, 566, 22, '#6f6a76', { hand: true, sw: 0 });
   T(`${ACTS[d.L].name}  Lv ${p.sk.L}`, 195, 596, 22, '#6f6a76', { hand: true, sw: 0 });
   button('상점', 34, 642, 196, 66, true, () => openShop(mapHero, 'map'), 36);
-  button(duoHost ? '캐릭터' : '뒤로', 240, 648, 122, 56, false, back, 24);
+  button(duoHost ? '캐릭터' : '나가기', 240, 648, 122, 56, false, back, 24);
   // ---- the map board
   const bx = 384, by = 22, bw = 868, bh = 544;
   rr(bx + 6, by + 8, bw, bh, 26); ctx.fillStyle = 'rgba(52,48,58,.3)'; ctx.fill();
@@ -2893,7 +3048,7 @@ function skillState(p, w) {
   const lv = p.sk[w];
   if (lv >= MAX_SK) return 'max';
   if (lvOf(p.xp) < skNeedLv(lv)) return 'lv';
-  return p.stars < lv ? 'stars' : 'up';
+  return p.stars < skCost(lv) ? 'stars' : 'up';
 }
 function shopCelebrate(text, col, small) {
   shopFx.push({ type: 'text', text, col, t: 0, life: 1.6 });
@@ -2910,7 +3065,7 @@ function shopAct() {
     else say(st === 'lv' ? `Lv ${A.lv}이 되면 살 수 있어요!` : '코인이 모자라요! 몬스터를 물리쳐서 모아요');
   } else {
     const w = skSel ? 'L' : 'K', st = skillState(p, w), lv = p.sk[w];
-    if (st === 'up') { p.stars -= lv; p.sk[w] = lv + 1; saveNow(); shopCelebrate(`${ACTS[HEROES[shopId][w]].name} Lv ${lv + 1}!`, lv + 1 >= 10 ? '#ff8fd8' : lv + 1 >= 7 ? '#ffd25e' : '#8fd3ff', lv + 1 < 7); SFX.evoBoom(); }
+    if (st === 'up') { p.stars -= skCost(lv); p.sk[w] = lv + 1; saveNow(); shopCelebrate(`${ACTS[HEROES[shopId][w]].name} Lv ${lv + 1}!`, lv + 1 >= 10 ? '#ff8fd8' : lv + 1 >= 7 ? '#ffd25e' : '#8fd3ff', lv + 1 < 7); SFX.evoBoom(); }
     else say(st === 'max' ? '벌써 최고 단계예요!' : st === 'lv' ? `캐릭터가 Lv ${skNeedLv(lv)}이 되면 올릴 수 있어요!` : '별이 모자라요! 스테이지를 깨서 모아요');
   }
 }
@@ -3004,8 +3159,8 @@ function sceneShop(dt) {
       T(`Lv ${lv}`, 900, y + 46, 40, lv >= 10 ? '#ff6fb8' : lv >= 7 ? '#e8a020' : '#5f86d6', { sw: 0 });
       T(`위력 x${m.d.toFixed(2)}`, 900, y + 86, 21, '#6f6a76', { hand: true, sw: 0 });
       if (lv < MAX_SK) {
-        starShape(872, y + 126, 15, '#fff36b'); T(`x ${lv}`, 892, y + 127, 26, p.stars < lv ? '#e8604f' : OL, { align: 'left', sw: 0 });
-        T(`Lv ${skNeedLv(lv)}부터`, 900, y + 160, 20, li.lv < skNeedLv(lv) ? '#e8604f' : '#4f9a68', { sw: 0, hand: true });
+        starShape(872, y + 126, 15, '#fff36b'); T(`x ${skCost(lv)}`, 892, y + 127, 26, p.stars < skCost(lv) ? '#e8604f' : OL, { align: 'left', sw: 0 });
+        T(`Lv ${Math.max(1, skNeedLv(lv))}부터`, 900, y + 160, 20, li.lv < skNeedLv(lv) ? '#e8604f' : '#4f9a68', { sw: 0, hand: true });
       }
       ui.push({ x: 404, y, w: 630, h: 178, fn: () => { skSel = j; } });
       button(st === 'max' ? '최고!' : '강화!', 1044, y + 36, 192, 106, st === 'up', () => { skSel = j; shopAct(); }, 40);
@@ -3068,12 +3223,13 @@ function simPlay(dt) {
   if (drawPowLater && drawPowLater.t > 0) drawPowLater.t -= dt;
   if (stage && stage.done) {
     stage.clearT += dt;
-    const go = stage.clearT > 2.4 && (menuKey.ok() || stage.tapGo || stage.clearT > 8 || (bot.on && stage.clearT > 3) || netOk());
+    const go = stage.clearT > 2.4 && (menuKey.ok() || stage.tapGo || (gameMode !== 'story' && stage.clearT > 8) || (bot.on && stage.clearT > 3) || netOk());
     stage.tapGo = false;
-    if (go && !dialog) {
+    if (go && !dialog) {   // story: after every stage you go back to the map (shop, difficulty, next stage)
       stage.done = false; stage.clearT = -99;
-      if (stageIdx < STAGES.length - 1) startStage(stageIdx + 1);
-      else openDialog(STAGES[stageIdx].ending, () => { scene = 'ending'; endT = 0; });
+      if (stageIdx >= STAGES.length - 1) openDialog(STAGES[stageIdx].ending, () => { scene = 'ending'; endT = 0; });
+      else if (gameMode === 'story') leaveToMenu();
+      else startStage(stageIdx + 1);
     }
   }
   // knocked-out heroes: solo always gets back up; two players each have 2 revives, then sit out
@@ -3290,7 +3446,15 @@ function drawWorld(dt) {
     ctx.fillStyle = OL; for (let i = 0; i < 2; i++) { const a = gameClock * (5 + i * 2) + i * 3; ctx.beginPath(); ctx.arc(hz.x + Math.cos(a) * 26, FLOOR + hz.z - 50 + Math.sin(a * 1.3) * 10, 3, 0, 7); ctx.fill(); }
     ctx.restore();
   }
-  for (const hz of hazards) if (hz.kind !== 'poop') { ctx.save(); ctx.globalAlpha = Math.min(1, (hz.life - hz.t) * 2); ctx.fillStyle = '#f3c85a'; ctx.strokeStyle = OL; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(hz.x, FLOOR + hz.z, hz.w / 2, 18, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.ellipse(hz.x - 30, FLOOR + hz.z - 4, 26, 5, 0, 0, 7); ctx.fill(); ctx.restore(); }
+  for (const hz of hazards) if (hz.kind !== 'poop') {   // the oil slick: golden, with a moving rainbow film and twinkles
+    const rx = hz.w / 2, ry = 18 + hz.w * .02, cy = FLOOR + hz.z;
+    ctx.save(); ctx.globalAlpha = Math.min(1, (hz.life - hz.t) * 2); ctx.fillStyle = '#f3c85a'; ctx.strokeStyle = OL; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(hz.x, cy, rx, ry, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.clip(); ctx.lineWidth = 6; ctx.globalAlpha *= .5;
+    for (let i = 0; i < 6; i++) { ctx.strokeStyle = `hsl(${(gameClock * 90 + i * 55) % 360},95%,72%)`; ctx.beginPath(); ctx.ellipse(hz.x + Math.sin(gameClock * 1.3 + i) * rx * .2, cy + 4, rx * (.25 + i * .13), ry * (.3 + i * .14), 0, 0, 7); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.ellipse(hz.x - rx * .3, cy - ry * .25, rx * .2, 5, 0, 0, 7); ctx.fill();
+    for (let i = 0; i < 3; i++) { const k = (gameClock * 1.7 + i * .33) % 1, tw = Math.sin(k * Math.PI); if (tw > .2) starShape(hz.x + Math.sin(i * 2.4 + Math.floor(gameClock * 1.7 + i * .33) * 1.7) * rx * .7, cy - 4 + Math.cos(i * 3.1) * ry * .4, 9 * tw, '#fff'); }
+    ctx.restore(); }
   for (const it of items) drawItem(it);
   // depth-sorted actors and projectiles
   const list = [...actors.map(a => ({ z: a.z + (a.isHero ? .1 : 0) + (a.state === 'held' ? .2 : 0), a })), ...projs.map(p => ({ z: p.z, p }))].sort((u, v) => u.z - v.z);
@@ -3336,8 +3500,10 @@ function drawResult() {   // dungeon-style clear card with a rank stamp
     starShape(xx + 12, yy, 14, '#fff36b'); T(`+${r[2]}`, xx + 30, yy + 1, 26, OL, { align: 'left', sw: 0 }); xx += 84;
     if (r[4] > r[3]) T(`레벨 업! Lv ${r[4]}`, xx, yy, 26, '#ff8a4c', { align: 'left', sw: 0 });
   });
-  if (stage.clearT > 2.4 && Math.floor(performance.now() / 400) % 2) T('▶ 탭하거나 J를 누르면 다음으로', 640, y0 + 446, 24, '#8a8292', { hand: true, sw: 0 });
-  if (stage.clearT > 2.4 && gameMode === 'story' && NET.role !== 'guest') button('지도로', 1050, 640, 200, 64, false, () => uiAct('map'), 30);
+  if (stage.clearT > 2.4) {   // one big button: back to the map (the ending comes after the last stage)
+    const last = stageIdx >= STAGES.length - 1, lab = last ? '다음으로 ▶' : gameMode === 'story' ? '지도로 가기 ▶' : '다음 스테이지 ▶';
+    button(lab, 470, y0 + 432, 340, 84, true, () => { if (stage) stage.tapGo = true; }, 38);
+  }
 }
 function drawItem(it) {
   const bob = it.alt > 0 ? it.alt : Math.abs(Math.sin(it.t * 4)) * 10;
