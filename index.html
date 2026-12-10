@@ -926,7 +926,13 @@ const DIFFS = [null,
   { name:'최강', hp: 2.8, dmg: 1.7, rw: 2.6, col:'#ff7a3c' },
   { name:'전설', hp: 3.6, dmg: 2, rw: 3.2, col:'#e8384f' }];
 let diff = 1, RUN = 0;
-const xpNeed = lv => 100 + (lv - 1) * 45;
+const xpNeed = lv => 200 + (lv - 1) * 100;   // slowed down 2026-12-10 (was 100 + 45(lv-1))
+const xpNeedV1 = lv => 100 + (lv - 1) * 45;
+function xpMigrate(xp) {   // old saves keep the level they reached; only the climb from here on is slower
+  let lv = 1; while (lv < MAX_LV && xp >= xpNeedV1(lv)) { xp -= xpNeedV1(lv); lv++; }
+  let t = 0; for (let l = 1; l < lv; l++) t += xpNeed(l);
+  return Math.floor(t + (lv < MAX_LV ? xp / xpNeedV1(lv) * xpNeed(lv) : 0));
+}
 function lvInfo(xp) { let lv = 1; while (lv < MAX_LV && xp >= xpNeed(lv)) { xp -= xpNeed(lv); lv++; } return { lv, cur: Math.floor(xp), need: lv < MAX_LV ? xpNeed(lv) : 0 }; }
 const lvOf = xp => lvInfo(xp).lv;
 const RANKV = { S: 4, A: 3, B: 2, C: 1 };
@@ -941,8 +947,10 @@ for (const id of ['first', 'second', 'third']) {
   p.sk.K = clamp(p.sk.K | 0, 1, MAX_SK); p.sk.L = clamp(p.sk.L | 0, 1, MAX_SK);
   if (!p.cl || typeof p.cl !== 'object') p.cl = {};
   p.made = p.made ? 1 : 0; p.at = +p.at || 0;
+  if ((SAVE.v || 1) < 2 && p.xp > 0) p.xp = xpMigrate(p.xp);
   SAVE.chars[id] = p;
 }
+SAVE.v = 2;
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(() => {}, () => {}); } catch (_) {}   // ask the browser not to clear it
 const prog = id => SAVE.chars[id] || SAVE.chars.first;
 function hasSave(id) { const p = prog(id); return !!(p.made || p.xp || p.coins || p.stars || p.armor || p.own || p.sk.K > 1 || p.sk.L > 1 || Object.keys(p.cl).length); }
@@ -1000,7 +1008,7 @@ function levelUp(h, n) {
 // every monster knocked out gives EXP and coins to everyone still in the game; the coins fly over
 function killReward(t) {
   const live = heroes.filter(h => !h.out && !h.left && h.earn); if (!live.length) return;
-  const sc = t.def.score || 100, xp = Math.max(4, Math.round(sc / 9)), coins = Math.max(1, Math.round(sc / 45));
+  const sc = t.def.score || 100, xp = Math.max(2, Math.round(sc / 28)), coins = Math.max(1, Math.round(sc / 45));
   for (const h of live) grant(h, xp, coins, 0);
   const n = t.def.boss ? 12 : Math.min(4, 1 + (coins >> 1));
   for (const h of live) for (let i = 0; i < n; i++) parts.push({ type:'coin', x: t.x + rand(-20, 20), y: FLOOR + t.z - t.bh * .5, vx: rand(-280, 280), vy: rand(-560, -260), tx: h.x, ty: FLOOR + h.z - h.bh * .6, life: rand(.8, 1.1), t: 0, r: t.def.boss ? 13 : 10 });
