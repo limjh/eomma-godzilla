@@ -83,7 +83,8 @@ header #inst{background:#ffb37c}
 @media (max-height:430px){#lab .card{padding:6px 12px 8px;font-size:16px}#lab button{min-height:36px;font-size:16px;padding:2px 10px}#lab .hd{margin-bottom:2px}#lab .hd h2{font-size:21px}#lab .cl button{width:33px;height:33px;margin:2px}#lab .rw{margin-bottom:1px}#lab .rw>*{margin:3px}#lab p{margin:2px 0 4px}#lab .big{padding:8px}#lab .big .ic{font-size:40px}}
 @media (max-width:430px){.rot #lab .card{padding:6px 12px 8px;font-size:16px}.rot #lab button{min-height:36px;font-size:16px;padding:2px 10px}.rot #lab .hd{margin-bottom:2px}.rot #lab .hd h2{font-size:21px}.rot #lab .cl button{width:33px;height:33px;margin:2px}.rot #lab .rw{margin-bottom:1px}.rot #lab .rw>*{margin:3px}.rot #lab p{margin:2px 0 4px}.rot #lab .big{padding:8px}.rot #lab .big .ic{font-size:40px}}
 @media (prefers-reduced-motion:reduce){#lab .pv img{animation:none}}
-#stage>canvas{display:block;border:5px solid #34303a;border-radius:14px;background:#fff4d8;box-shadow:0 6px 0 rgba(0,0,0,.18);touch-action:none}
+#stage>#g3{position:absolute;display:none;border:0;border-radius:9px;box-shadow:none;pointer-events:none}
+#stage>#c{position:relative;display:block;border:5px solid #34303a;border-radius:14px;background:#fff4d8;box-shadow:0 6px 0 rgba(0,0,0,.18);touch-action:none}
 /* touch controls: a floating joystick on the left, action buttons on the right.
    --sl/--sr/--sb are safe margins in the game's own left/right/bottom. When the app is turned 90deg
    (phone held upright or orientation-locked), the phone's top edge with the notch becomes the game's left
@@ -158,6 +159,7 @@ header #inst{background:#ffb37c}
 </div></div>
 <div id="lab" hidden role="dialog" aria-modal="true"><div class="card" id="labCard"></div><div id="labSay" role="status" hidden></div></div>
 <div id="stage">
+  <canvas id="g3" aria-hidden="true"></canvas>
   <canvas id="c" width="1280" height="720" aria-label="엄마 고질라 대모험 게임 화면"></canvas>
   <div id="fab"><button id="mute2" type="button">소리 켬</button></div>
   <div id="pad" aria-hidden="true">
@@ -222,6 +224,7 @@ function fit() {
   cv.style.width = Math.floor(W * s) + 'px'; cv.style.height = Math.floor(H * s) + 'px';
   DPR = Math.min(dprCap, Math.min(window.devicePixelRatio || 1, 2) * Math.max(1, s));
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  v3fit();
 }
 addEventListener('resize', orient);
 addEventListener('orientationchange', () => setTimeout(orient, 250));
@@ -591,9 +594,28 @@ function updateParts(dt) {
   for (const p of parts) { p.t += dt; p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt; if (p.type === 'star' || p.type === 'plank' || p.type === 'drop') p.vy += 900 * dt; if (p.type === 'feather') { p.vy = Math.min(p.vy + 300 * dt, 60); p.vx *= Math.pow(.2, dt); } if (p.type === 'confetti') p.vy += 420 * dt; if (p.type === 'heart') p.vy += 200 * dt; }
   parts = parts.filter(p => p.t < p.life);
 }
-function drawParts() {
-  for (const p of parts) {
-    const k = p.t / p.life;
+// flames, puffs, bubbles and stars are stamped from small ready-made pictures: hundreds of outlined circles a frame are too much for a tablet
+const STAMP = new Map();
+function stamp(shape, col, line, lw) {
+  const id = shape + col + '|' + line; let c = STAMP.get(id); if (c) return c; if (STAMP.size > 90) STAMP.clear();
+  c = document.createElement('canvas'); c.width = c.height = 72; const x = c.getContext('2d'); x.translate(36, 36); x.beginPath();
+  if (shape === 's') for (let i = 0; i < 8; i++) { const a = Math.PI / 4 * i - Math.PI / 2, q = i % 2 ? 12.6 : 30; x.lineTo(Math.cos(a) * q, Math.sin(a) * q); } else x.arc(0, 0, 30, 0, 7);
+  x.closePath(); x.fillStyle = col; x.fill(); if (line) { x.lineWidth = lw; x.strokeStyle = line; x.stroke(); } STAMP.set(id, c); return c;
+}
+function stampOf(p, k) {   // [picture, radius], or null when the particle has to be drawn the long way
+  switch (p.type) {
+    case 'flame': return [stamp('c', k < .3 ? '#ffe27a' : k < .6 ? '#ff9a4d' : '#ff6a4a', OL, 4.6), p.r * (1 - k * .5)];
+    case 'dust': return [stamp('c', '#efe4cf', OL, 4.4), p.r * (1 + k), -p.r * k];
+    case 'bubble': return [stamp('c', p.col || 'rgba(200,235,255,.7)', p.sc || (p.col ? '#6f8f4a' : '#5aa9ff'), 6), p.r];
+    case 'star': return [stamp('s', p.col || '#ffd25e', OL, 7), p.r * (1 - k * .5)];
+    case 'spark': return [stamp('c', p.col || '#fff', '', 0), 7 * (1 - k) + 1];
+    case 'drop': return [stamp('c', '#8fd3ff', '#4a8fc8', 5), p.r * (1 - k * .4)];
+  } return null;
+}
+function drawParts() { for (const p of parts) drawPart(p); }
+function drawPart(p) {
+  {
+    const k = p.t / p.life, st = stampOf(p, k); if (st) { const q = st[1] * 1.2; if (q > 0) { ctx.globalAlpha = Math.max(0, 1 - k * k); ctx.drawImage(st[0], p.x - q, p.y + (st[2] || 0) - q, q * 2, q * 2); ctx.globalAlpha = 1; } return; }
     ctx.save(); ctx.globalAlpha = Math.max(0, 1 - k * k);
     if (p.type === 'text') T(p.text, p.x, p.y, p.size * (1 + .25 * Math.max(0, .2 - p.t) * 5), p.color);
     else if (p.type === 'pow') drawPow(p.text, p.x, p.y, p.size, p.col, p.rot, p.t < .1 ? .4 + 6 * p.t : 1);
@@ -2724,7 +2746,7 @@ function drawActor(a) {
   const skin = a.skin;
   const base = FLOOR + a.z, y = base - a.alt, s = a.evolvedScale;
   const sh = Math.max(.45, 1 - a.alt / 500);
-  ctx.fillStyle = 'rgba(52,48,58,.2)'; ctx.beginPath(); ctx.ellipse(a.x, base + 2, a.bw * .62 * sh, 11 * sh, 0, 0, 7); ctx.fill();
+  if (!V3.sh) { ctx.fillStyle = 'rgba(52,48,58,.2)'; ctx.beginPath(); ctx.ellipse(a.x, base + 2, a.bw * .62 * sh, 11 * sh, 0, 0, 7); ctx.fill(); }
   if (a.dead && a.state === 'down' && Math.floor(a.deadT * 12) % 2) return;
   const key = a.key(a.pose());
   // afterimages
@@ -3014,7 +3036,7 @@ const STAGES = [   // every stage strings together two or three different games 
     intro:[['', '아침에 일어나니 배가 꼬르륵꼬르륵. 우리는 부엌으로 갔다.'], ['', '그런데 채소들이 우리를 노려보고 있었다! 편식하는 아이들을 혼내 주겠다며!'], ['도움말', '쓰러진 몬스터나 가구 옆에서 진화 버튼(I)을 누르면 번쩍 들어요. 한 번 더 누르면 던지기!']],
     zones:[ { boxes: 1, waves:[['carrot', 'carrot', 'broc'], ['bubble', 'carrot', 'nag', 'butt'], ['carrot', 'bubble', 'broc', 'soldier:gun']] },
             { k:'smash', t: 24, title:'냉장고 털기!', sub:'냉장고를 부수면 간식이 와르르!', furn:['icebox', 'table', 'icebox', 'pot', 'icebox'] },
-            { boxes: 1, waves:[['carrot', 'broc', 'bubble', 'butt'], [{ t:'fridge', intro:[['냉장고 대장', '감히 내 부하들을 부숴?! 꽁꽁 얼려 주마!']] }]] } ] },
+            { boxes: 1, waves:[['carrot', 'broc', 'bubble', 'butt'], [{ t:'fridge', intro:[['냉장고 대장', '감히 내 부하들을 혼내?! 꽁꽁 얼려 주마!']] }]] } ] },
   { id:'boxes', name:'보너스 스테이지 · 와장창 우리 집', bg:'living', music:'title', bonus:'smash', rk:[48, 34, 20],
     intro:[['', '배불리 먹었더니 힘이 넘친다! 하늘에서 가구가 쏟아져 내린다!'], ['도움말', '40초 동안 마구마구 부숴요! 연달아 부수면 피버! 가구를 번쩍 들어서 던져도 돼요.']],
     zones:[ { k:'smash', t: 40, title:'와장창 우리 집!!', sub:'전부 다 부수어도 안 혼나요!', furn:['sofa', 'piano', 'tv', 'icebox', 'toilet', 'shelf', 'lamp', 'table', 'pot'] } ] },
@@ -3517,7 +3539,7 @@ const MODES = {
   giant: {
     start(z, m) {
       const X = stage.lockMin, B8 = ['house', 'apt', 'shop', 'tower', 'house', 'apt', 'shop', 'house', 'tower', 'apt'];
-      B8.forEach((k, i) => { const e = spawnEnemy('b' + k, X + 90 + i * 122 + rand(-16, 16), i % 2 ? rand(2, 30) : rand(186, 222)); e.dir = 1; });
+      B8.forEach((k, i) => { const e = spawnEnemy('b' + k, X + 90 + i * 122 + rand(-16, 16), [0, 4, 9].includes(i) ? rand(190, 222) : rand(2, 34)); e.dir = 1; });   // only a few houses in front, so nobody hides behind them
       for (let i = 0; i < 6; i++) { const e = spawnEnemy('car' + (1 + i % 3), X + 140 + i * 190, i % 2 ? 148 : 24 + rand(0, 10)); e.dir = i % 2 ? -1 : 1; }
       heroes.forEach((h, i) => { Object.assign(h, { sz: .3, x: X + 330 + i * 36, z: 120 + i * 10, dir: 1, evolved: false, gauge: 0, wpn: null, costume: null }); });
       const b = spawnEnemy(z.who, X + 850, 116); b.dir = -1; bossRef = b; b.frozen = true; stage.gb = b; m.in = 1;
@@ -3634,16 +3656,18 @@ const DARKC = document.createElement('canvas'); DARKC.width = 320; DARKC.height 
 function drawDark(k) {
   const f = 320 / W; dcx.globalCompositeOperation = 'source-over'; dcx.clearRect(0, 0, 320, 180); dcx.fillStyle = `rgba(8,8,34,${.95 * k})`; dcx.fillRect(0, 0, 320, 180);
   dcx.globalCompositeOperation = 'destination-out';
-  const hole = (x, y, r, a = 1) => { const X = (x - cam.x) * f, Y = y * f, g = dcx.createRadialGradient(X, Y, r * f * .35, X, Y, r * f); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); dcx.fillStyle = g; dcx.beginPath(); dcx.arc(X, Y, r * f, 0, 7); dcx.fill(); };
-  for (const h of heroes) if (!h.out && !h.inMech) { hole(h.x, FLOOR + h.z - h.alt - h.bh * .5, 235 + 8 * Math.sin(gameClock * 9)); hole(h.x + h.dir * 190, FLOOR + h.z - h.alt - h.bh * .4, 190, .9); }
-  for (const a of actors) if (a.def.sw && !a.dead) hole(a.x, FLOOR + a.z - 90, 90 + 26 * Math.sin(gameClock * 5), .85); else if (a.def.boss && !a.dead) hole(a.x, FLOOR + a.z - a.bh * .5, 150, .5);
-  for (const p of projs) hole(p.x, FLOOR + p.z - p.alt, 90, .7);
-  for (const it of items) hole(it.x, FLOOR + it.z - 20, 50, .6);
-  let n = 0; for (const p of parts) if ((p.type === 'flame' || p.type === 'bolt' || p.type === 'boom' || p.type === 'rays') && n++ < 14) hole(p.x, p.y, (p.r || 60) * 2 + 40, .6);
-  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(DARKC, 0, 0, 320, 180, cam.x, 0, W, H);
+  const go = v3go(), pj = (x, h, z) => go ? v3(x, h, z) : { x: x - cam.x, y: FLOOR + z - h, s: 1 };   // the same torch in both views
+  const hole = (x, h, z, r, a = 1) => { const p = pj(x, h, z), X = p.x * f, Y = p.y * f, q = r * p.s * f, g = dcx.createRadialGradient(X, Y, q * .35, X, Y, q); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); dcx.fillStyle = g; dcx.beginPath(); dcx.arc(X, Y, q, 0, 7); dcx.fill(); };
+  for (const h of heroes) if (!h.out && !h.inMech) { hole(h.x, h.alt + h.bh * .5, h.z, 235 + 8 * Math.sin(gameClock * 9)); hole(h.x + h.dir * 190, h.alt + h.bh * .4, h.z, 190, .9); }
+  for (const a of actors) if (a.def.sw && !a.dead) hole(a.x, 90, a.z, 90 + 26 * Math.sin(gameClock * 5), .85); else if (a.def.boss && !a.dead) hole(a.x, a.bh * .5, a.z, 150, .5);
+  for (const p of projs) hole(p.x, p.alt, p.z, 90, .7);
+  for (const it of items) hole(it.x, 20, it.z, 50, .6);
+  let n = 0; for (const p of parts) if ((p.type === 'flame' || p.type === 'bolt' || p.type === 'boom' || p.type === 'rays') && n++ < 14) { const z = go ? partZ(p) : 0; hole(p.x, FLOOR + z - p.y, z, (p.r || 60) * 2 + 40, .6); }
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(DARKC, 0, 0, 320, 180, go ? 0 : cam.x, 0, W, H);
   for (const a of actors) if (a.team === 'enemy' && !a.dead && !a.def.prop && Math.floor(gameClock * 1.7 + a.id * .7) % 6) {   // eyes in the dark
-    if (heroes.some(h => Math.abs(h.x - a.x) < 210)) continue;
-    const y = FLOOR + a.z - a.alt - a.bh * .72; ctx.globalAlpha = k; ctx.fillStyle = '#fff36b'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(a.x + s * 15 + a.dir * 6, y, 10, 13, 0, 0, 7); ctx.fill(); } ctx.fillStyle = '#c0392b'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(a.x + s * 15 + a.dir * 10, y, 4, 0, 7); ctx.fill(); }
+    if (heroes.some(h => Math.abs(h.x - a.x) < 210)) continue; if (go) v3in(a.x, a.z); else ctx.save();
+    const y = FLOOR + a.z - a.alt - a.bh * .72; ctx.globalAlpha = k; for (const [w, r, c] of [[6, [10, 13], '#fff36b'], [10, [4, 4], '#c0392b']]) { ctx.fillStyle = c; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(a.x + s * 15 + a.dir * w, y, r[0], r[1], 0, 0, 7); ctx.fill(); } }
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -3704,7 +3728,7 @@ function drawModeHUD() {
 }
 function drawMergeBack() {   // the two of them spin into one light
   const s = superFX, h = s.f, t = s.t, cx = h.x, cy = FLOOR + h.z - 150, k = Math.min(1, t / MG_SW), sc = h.sz || 1;
-  ctx.save(); ctx.fillStyle = `rgba(20,10,40,${.72 * Math.min(1, t * 3) * (t > s.dur - .4 ? Math.max(0, (s.dur - t) / .4) : 1)})`; ctx.fillRect(cam.x - 400, -400, W + 800, H + 800);
+  ctx.save(); ctx.fillStyle = `rgba(20,10,40,${.72 * Math.min(1, t * 3) * (t > s.dur - .4 ? Math.max(0, (s.dur - t) / .4) : 1)})`; ctx.fillRect(cam.x - 1800, -1800, W + 3600, H + 3600);
   ctx.translate(cx, cy); ctx.save(); ctx.rotate(t * .7); for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, r0 = 190 + ((i * 53) % 90); ctx.strokeStyle = i % 2 ? 'rgba(255,170,90,.75)' : 'rgba(140,175,255,.75)'; ctx.lineWidth = 2 + i % 5; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * 1300, Math.sin(a) * 1300); ctx.stroke(); } ctx.restore();
   if (!s.switched) {
     const R = 330 * (1 - k * k) * (sc < 1 ? .5 : 1), th = t * t * 7;
@@ -3756,7 +3780,7 @@ function drawSuperBack() {
   const sfx = superFX, f = sfx.f, t = sfx.t, cx = f.x, cy = FLOOR + f.z - f.bh * .55;
   ctx.save();
   const g = ctx.createRadialGradient(cx, cy, 80, cx, cy, 760); g.addColorStop(0, 'rgba(25,12,40,.12)'); g.addColorStop(1, 'rgba(25,12,40,.84)');
-  ctx.fillStyle = g; ctx.fillRect(cam.x - 400, -400, W + 800, H + 800);
+  ctx.fillStyle = g; ctx.fillRect(cam.x - 1800, -1800, W + 3600, H + 3600);
   ctx.translate(cx, cy); ctx.rotate(t * .5); ctx.strokeStyle = 'rgba(255,248,210,.75)';
   for (let i = 0; i < 56; i++) { const a = i / 56 * Math.PI * 2, r0 = 170 + ((i * 53) % 90) + 20 * Math.sin(t * 20 + i); ctx.lineWidth = 2 + (i % 4); ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * 1300, Math.sin(a) * 1300); ctx.stroke(); }
   ctx.restore(); ctx.save();
@@ -3821,6 +3845,7 @@ function wrapText(s, cx, cy, maxW, size) {
   T(l1.trim(), cx, cy - size * .55, size, OL, { hand: true, sw: 0 }); T(s.slice(l1.length), cx, cy + size * .6, size, OL, { hand: true, sw: 0 });
 }
 function drawRoomTitle(dim) {
+  if (v3menu(dim)) return;
   const img = BG.living;
   if (img.complete) ctx.drawImage(img, 900, 0, 1280, 720, 0, 0, W, H);
   ctx.fillStyle = `rgba(30,24,40,${dim})`; ctx.fillRect(0, 0, W, H);
@@ -4350,11 +4375,11 @@ function drawPlay(dt) {
   if (paused) {
     ctx.fillStyle = 'rgba(30,24,40,.55)'; ctx.fillRect(0, 0, W, H);
     T('잠깐 멈춤', 640, 220, 80, '#ffd25e', { sw: 12 });
-    const its = [['계속하기', 'resume'], [micMode === 'on' ? '포효: 마이크로 소리 지르기' : '포효: 조용히 버튼으로', 'mic'], [menuLabel(), 'menu']];
-    if (menuKey.up()) pauseSel = (pauseSel + 2) % 3; if (menuKey.down()) pauseSel = (pauseSel + 1) % 3;
-    const pa = a => { if (a === 'mic') { setMicMode(micMode === 'on' ? 'off' : 'on'); SFX.select(); } else uiAct(a); };
+    const its = [['계속하기', 'resume'], [micMode === 'on' ? '포효: 마이크로 소리 지르기' : '포효: 조용히 버튼으로', 'mic'], [V3.on ? '화면: 3D 입체' : '화면: 2D 그림책', 'view'], [menuLabel(), 'menu']];
+    if (menuKey.up()) pauseSel = (pauseSel + 3) % 4; if (menuKey.down()) pauseSel = (pauseSel + 1) % 4;
+    const pa = a => { if (a === 'mic') { setMicMode(micMode === 'on' ? 'off' : 'on'); SFX.select(); } else if (a === 'view') { V3.q = 1; v3set(!V3.on, true); SFX.select(); if (V3.on && !V3.gl) say('이 기기는 3D 화면을 그릴 수 없어요'); } else uiAct(a); };
     if (menuKey.ok()) pa(its[pauseSel][1]);
-    its.forEach(([l, a], i) => button(l, 420, 300 + i * 90, 440, 70, i === pauseSel, () => pa(a), a === 'mic' ? 26 : 34));
+    its.forEach(([l, a], i) => button(l, 420, 286 + i * 84, 440, 68, i === pauseSel, () => pa(a), a === 'mic' || a === 'view' ? 26 : 34));
   } else if (!dialog && !gameOver) button('멈춤', 1162, 12, 100, 44, false, () => uiAct('pause'), 24);
   if (NET.role === 'guest' && performance.now() - NET.lastRecv > 2500) {
     ctx.fillStyle = 'rgba(30,24,40,.5)'; ctx.fillRect(0, 0, W, H);
@@ -4499,6 +4524,148 @@ function stepWorld(dt) {
     cam.x = running() ? stage.lockMin : cam.x + (target - cam.x) * Math.min(1, dt * 6);
   }
 }
+// =================================================================== the pop-up-book view: a real perspective camera
+// The room is a WebGL box on a canvas of its own under the game canvas (the painted wall stands up, the painted floor lies
+// down). Everything else is the game's own 2D drawing, placed and scaled by the same camera and sorted by depth.
+const V3 = { on: true, q: 1, slow: 0, lost: false, gl: null, cv: document.getElementById('g3'), tex: new Map(), top: new Map(), yaw: 0, pit: .33, zoom: 1, px: 0, ty: 150, tz: 240, sx: 0, sy9: 0, F: 1150, K: 1.9, CY: .6, orb: 0 };
+try { if (localStorage.getItem('eg-view') === '2') V3.on = false; } catch (_) {}
+const v3go = () => V3.on && !!V3.gl && !V3.lost;
+function v3set(on, keep) { V3.on = on; V3.slow = 0; if (on && !V3.gl) v3init(); if (keep) try { localStorage.setItem('eg-view', on ? '3' : '2'); } catch (_) {} v3fit(); }
+function v3fit() { const go = v3go(); cv.style.background = go ? 'transparent' : ''; V3.cv.style.display = go ? 'block' : 'none'; if (go) Object.assign(V3.cv.style, { left: cv.offsetLeft + 5 + 'px', top: cv.offsetTop + 5 + 'px', width: cv.clientWidth + 'px', height: cv.clientHeight + 'px' }); }
+function v3init() {
+  let gl = null; try { gl = V3.cv.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' }) || V3.cv.getContext('experimental-webgl', { alpha: false }); } catch (_) {}
+  V3.gl = gl; if (!gl) return;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec3 p; attribute vec2 uv; uniform vec4 c; uniform vec4 r; uniform vec4 v; uniform vec2 o; varying vec2 t; varying vec3 w;
+    void main(){ float X=p.x-v.x, Y=p.y-v.z, Z=p.z-v.w; float x1=X*r.y-Z*r.x, z1=X*r.x+Z*r.y; float y1=Y*r.w-z1*r.z, z2=Y*r.z+z1*r.w; float d=v.y-z2;
+      gl_Position=vec4(x1*c.x*2./c.y+o.x*d, y1*c.x*2./c.z+(1.-2.*c.w)*d+o.y*d, 0., d); t=uv; w=p; }`));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float; uniform sampler2D s; uniform vec4 tint; uniform vec4 top; uniform vec2 sp; varying vec2 t; varying vec3 w;
+    void main(){ vec3 q; if(t.y<0.){ q=top.rgb*(1.-.1*smoothstep(0.,.5,-t.y)); if(top.a>.5&&t.y>-.02) q=vec3(.42,.32,.26); else if(top.a>.5&&t.y>-.05) q=vec3(.96,.92,.84); } else q=texture2D(s,t).rgb;
+      float ao = w.y<.5 ? .7+.3*smoothstep(0.,150.,w.z) : .76+.24*smoothstep(0.,130.,w.y);
+      float dx=w.x-sp.x, dz=(w.z-sp.y)*1.3; float lit=1.-.24*smoothstep(260.,1150.,sqrt(dx*dx+dz*dz)); q*=ao*lit; q=mix(q,tint.rgb,tint.a); gl_FragColor=vec4(q,1.); }`));
+  gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { V3.gl = null; return; }
+  gl.useProgram(pr); V3.u = {}; for (const n of ['c', 'r', 'v', 'o', 's', 'tint', 'top', 'sp']) V3.u[n] = gl.getUniformLocation(pr, n);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); const a = gl.getAttribLocation(pr, 'p'), b = gl.getAttribLocation(pr, 'uv');
+  gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(b); gl.vertexAttribPointer(b, 2, gl.FLOAT, false, 20, 12); V3.tex.clear();
+}
+V3.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); V3.lost = true; v3fit(); });   // an iPad may take the 3D part away while the app sleeps
+V3.cv.addEventListener('webglcontextrestored', () => { V3.lost = false; V3.gl = null; if (V3.on) v3init(); v3fit(); });
+function v3tex(img) {
+  let t = V3.tex.get(img); if (t) return t; const gl = V3.gl; t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  V3.tex.set(img, t); const c = document.createElement('canvas'); c.width = 8; c.height = 1; const x = c.getContext('2d'); let r = 0, g = 0, b = 0; try { x.drawImage(img, 0, 4, img.width, 14, 0, 0, 8, 1); const d = x.getImageData(0, 0, 8, 1).data; for (let i = 0; i < 32; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; } } catch (_) { r = g = b = 1800; }
+  V3.top.set(img, [r / 2040, g / 2040, b / 2040]); return t;
+}
+function v3math() { V3.ys = Math.sin(V3.yaw); V3.yc = Math.cos(V3.yaw); V3.ps = Math.sin(V3.pit); V3.pc = Math.cos(V3.pit); V3.D = V3.F / .92 / V3.zoom; }
+// where the camera wants to be: gentle while playing, dramatic for skills, bosses and transformations
+function v3cam(dt) {
+  const live = heroes.filter(h => !h.out && !h.inMech), h = LH(), mid = cam.x + W / 2, av = live.length ? live.reduce((s, q) => s + q.x, 0) / live.length : mid, off = clamp((av - mid) / W, -.5, .5), sk = live.find(q => q.act && (q.act.sk || q.act.id === 'roar'));
+  let ty = off * .46, tz = cam.z, tp = .33, fx = mid + (av - mid) * .16, up = 150, spd = .03;
+  if (sk) { ty += sk.dir * .13; tz *= 1.05; }
+  if (cam.z > 1.03) { fx = cam.fx; up = clamp(FLOOR + 120 - cam.fy, 40, 260); }
+  if (dialog && cam.z > 1.5) up = -34;   // keep the little heroes above the speech box
+  if (running()) { ty = mk() === 'ride' ? .26 : -.2; tp = .28; } else if (giantZ()) { tp = .2; ty *= .8; }
+  if (superFX) { V3.orb += dt; ty = Math.sin(V3.orb * 2.4 + .4) * .42; tp = .2; spd = .004; } else V3.orb = 0;
+  if (dialog && bossRef && !bossRef.dead && !superFX && cam.z < 1.1) { V3.bt = (V3.bt || 0) + dt; ty = -.34 + Math.min(.22, V3.bt * .05); tz = 1.42; tp = .15; fx = bossRef.x - 40; up = clamp(bossRef.bh * .62, 120, 260); spd = .08; } else V3.bt = 0;   // the boss gets a low, close entrance
+  if (bossRef && bossRef.dead && slowmo > 0) { ty = .34; tp = .18; }
+  if (V3.free !== undefined) ty = V3.free;
+  const e = 1 - Math.pow(spd, dt), jump = Math.abs(fx - V3.px) > 900 || !V3.live; V3.live = true;
+  if (jump) Object.assign(V3, { px: fx, yaw: ty, zoom: tz, pit: tp, ty: up }); else { V3.px = running() ? fx : V3.px + (fx - V3.px) * Math.min(1, e * 1.6); V3.yaw += (ty - V3.yaw) * e; V3.zoom += (tz - V3.zoom) * Math.min(1, e * 1.5); V3.pit += (tp - V3.pit) * e; V3.ty += (up - V3.ty) * e; }
+  v3math();
+}
+// world (x, height, depth) -> screen
+function v3(x, y, z) { const X = x - V3.px, Y = y - V3.ty, Z = z * V3.K - V3.tz, x1 = X * V3.yc - Z * V3.ys, z1 = X * V3.ys + Z * V3.yc, y1 = Y * V3.pc - z1 * V3.ps, d = Math.max(60, V3.D - Y * V3.ps - z1 * V3.pc), s = V3.F / d; return { x: W / 2 + x1 * s + V3.sx, y: H * V3.CY - y1 * s + V3.sy9, s }; }
+function v3in(x, z) { const p = v3(x, 0, z); ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.s, p.s); ctx.translate(-x, -(FLOOR + z)); }   // from here the game's own coordinates work, standing at (x, z)
+const v3at = (x, z, fn) => { v3in(x, z); fn(); ctx.restore(); };
+function v3room(img, tint, spX, spZ, open) {
+  const gl = V3.gl, c = V3.cv; if (!img.complete || !img.width) return; if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+  gl.viewport(0, 0, c.width, c.height); gl.clearColor(.13, .11, .17, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindTexture(gl.TEXTURE_2D, v3tex(img));
+  const w = img.width, v = [], fl = FLOOR / 720, HH = FLOOR * 1.16, k = V3.K, far = 2600 / Math.min(1.2, V3.zoom), i0 = Math.floor((V3.px - far) / w), i1 = Math.floor((V3.px + far) / w);
+  const quad = (x0, x1, u0, u1, A, B, a, b) => v.push(x0, A[0], A[1], u0, a, x1, A[0], A[1], u1, a, x0, B[0], B[1], u0, b, x0, B[0], B[1], u0, b, x1, A[0], A[1], u1, a, x1, B[0], B[1], u1, b);
+  for (let i = i0; i <= i1; i++) {   // every second copy is mirrored, so the edges always meet
+    const od = ((i % 2) + 2) % 2, u0 = od ? 1 : 0, u1 = 1 - u0, x0 = i * w, x1 = x0 + w;
+    quad(x0, x1, u0, u1, [0, 0], [HH, 0], fl, .004); quad(x0, x1, u0, u1, [HH, 0], [HH + 900, 0], -.001, -1); quad(x0, x1, u0, u1, [0, 0], [0, 244 * k], fl, .988); quad(x0, x1, u0, u1, [0, 244 * k], [0, 500 * k], .988, .632);
+  }
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STREAM_DRAW); const u = V3.u, tp = V3.top.get(img) || [1, 1, 1];
+  gl.uniform4f(u.c, V3.F, W, H, V3.CY); gl.uniform4f(u.r, V3.ys, V3.yc, V3.ps, V3.pc); gl.uniform4f(u.v, V3.px, V3.D, V3.ty, V3.tz); gl.uniform2f(u.o, V3.sx * 2 / W, -V3.sy9 * 2 / H);
+  gl.uniform4f(u.tint, tint[0], tint[1], tint[2], tint[3]); gl.uniform4f(u.top, tp[0], tp[1], tp[2], open ? 0 : 1); gl.uniform2f(u.sp, spX, spZ * k); gl.uniform1i(u.s, 0); gl.drawArrays(gl.TRIANGLES, 0, v.length / 5);
+}
+function v3menu(dim) {   // menus: a slow look around the living room
+  if (!v3go()) return false; const t = performance.now() / 1000; Object.assign(V3, { live: false, px: 1540 + Math.sin(t * .11) * 460, yaw: Math.sin(t * .17) * .24, pit: .22, zoom: 1.02, ty: 170, sx: 0, sy9: 0 }); v3math();
+  v3room(BG.living, [.12, .09, .16, dim], V3.px, 120, false); return true;
+}
+// ---- cardboard: furniture and boxy monsters are deep boxes, everybody else is thick paper; and real shadows on the floor
+const SIDEC = { fsofa: '#5a8dbb', ftv: '#26222c', fshelf: '#8a5a2e', ficebox: '#b4c6cf', ftable: '#9a6836', fpiano: '#3b261c', ftoilet: '#c8d3d8', bhouse: '#e0c48f', bapt: '#dba579', bshop: '#b3a3db', btower: '#6a9fc6', toybox: '#8a5a2e', piggy: '#d39a22', car1: '#d9a92c', car2: '#d65a6a', car3: '#5fa9d6', fridge: '#a9bcc6', washer: '#b6c4cc', bookking: '#fff4d8', robot: '#7f8c99', mech: '#aab6c4', book: '#fff4d8', alarm: '#5b4fb0' };
+const DEEP = { fridge: 60, washer: 64, bookking: 46, robot: 26, book: 26, alarm: 40, toybox: 56, piggy: 70, cake: 60 };
+// one-colour copies of the sprites (shadows, cardboard edges), painted once at half size and kept: making them anew every frame is slow
+const SIL = new Map();
+function sil(key, col) {
+  const id = key + col; let e = SIL.get(id); if (e) { e.u = gameClock; return e; } const m = SPR[key]; if (!m || !sheet.complete || V3.sb <= 0) return null; V3.sb--;   // a few new ones per frame at most, the rest wait a moment
+  if (SIL.size > 260) { const l = [...SIL.entries()].sort((a, b) => a[1].u - b[1].u); for (let i = 0; i < 90; i++) { l[i][1].c.width = 0; SIL.delete(l[i][0]); } }
+  const c = document.createElement('canvas'), w = c.width = Math.max(1, Math.ceil(m.w * .5)), h = c.height = Math.max(1, Math.ceil(m.h * .5)), x = c.getContext('2d'); x.drawImage(m.img || sheet, m.px, m.py, m.w, m.h, 0, 0, w, h); x.globalCompositeOperation = 'source-atop'; x.fillStyle = col; x.fillRect(0, 0, w, h);
+  e = { c, w, h, m, u: gameClock }; SIL.set(id, e); return e;
+}
+const drawSil = (e, k) => ctx.drawImage(e.c, 0, 0, e.w, e.h, -e.m.ax * k, -e.m.ay * k, e.m.w * k, e.m.h * k);
+const upright = a => { const s = a.state, fr = a.act && a.act.def.frames[Math.min(a.act.fi, a.act.def.frames.length - 1)]; return !(s === 'air' || s === 'down' || s === 'held' || (a.dead && !a.def.prop) || (fr && (fr.spin || fr.roll))); };
+function v3thick(a) {
+  if (a.def.sw || a.def.my || !upright(a)) return; const pre = a.mech ? 'mech' : a.def.pre, prop = !!a.def.prop, col = SIDEC[pre], dep = (a.def.bld ? 88 : !col ? 10 : a.def.furn ? 62 : DEEP[pre] || (a.mech ? 34 : 20)) * (a.sz || 1), key = a.key(a.pose());
+  const p0 = v3(a.x, 0, a.z), p1 = v3(a.x, 0, a.z - dep / V3.K), ox = (p1.x - p0.x) / p0.s, oy = (p1.y - p0.y) / p0.s, g = p1.s / p0.s, y = FLOOR + a.z - a.alt, n = col ? Math.min(V3.q ? 10 : 5, Math.ceil(Math.hypot(ox, oy) / 2.7) + 2) : 2; if (Math.abs(ox) < 1 && !col) return;
+  const ks = a.evolvedScale / RS, lay = (tc, i) => { const k = i / n, q = 1 + (g - 1) * k; ctx.save(); ctx.translate(a.x + ox * k, y + oy * k); ctx.scale(a.dir * q, q); drawSil(tc, ks); ctx.restore(); };
+  const o = sil(key, OL); if (!o) return; lay(o, n); if (!col) { lay(o, 1); return; } if (V3.q) lay(o, n - 1);
+  const tc = sil(key, col); if (tc) for (let i = n - 2; i >= 1; i--) lay(tc, i);
+}
+function v3shadow(a) {
+  if (a.inMech || (a.out && a.deadT > 2.4) || (a.dead && a.state === 'down')) return; const p = v3(a.x, 0, a.z);
+  if (!V3.q || !upright(a) || a.def.sw) { const k = Math.max(.4, 1 - a.alt / 520); ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.s, p.s * .36); ctx.fillStyle = 'rgba(40,26,56,.24)'; ctx.beginPath(); ctx.ellipse(8, 0, a.bw * .62 * k, a.bw * .5 * k, 0, 0, 7); ctx.fill(); ctx.restore(); return; }
+  const tc = sil(a.key(a.pose()), OL), r = v3(a.x + 46, 0, a.z - 50 / V3.K); if (!tc) return; const vx = (r.x - p.x) / 100, vy = (r.y - p.y) / 100;   // each 100 of height falls 46 to the right and 50 back
+  ctx.save(); ctx.globalAlpha = Math.max(.1, .34 - a.alt / 2400); ctx.transform(a.dir * p.s, 0, -vx, -vy, p.x + a.alt * vx, p.y + a.alt * vy); drawSil(tc, a.evolvedScale / RS); ctx.restore();
+}
+const FLATP = { crack: 1, pillar: 1, rock: 1, stamp: 1, dust: 1 };
+function partZ(p) {   // sparks do not know how deep they are: they belong to whoever they fly from
+  if (p._z !== undefined) return p._z; if (p.flat || FLATP[p.type]) return p._z = clamp(p.y - FLOOR, 0, ZMAX);
+  let b = LH() ? LH().z : 110, bd = 460; for (const a of actors) { const f = FLOOR + a.z - a.alt, d = Math.abs(a.x - p.x) + (f + 26 < p.y ? 300 : 0) + (p.y < f - a.bh - 130 ? 90 : 0) + (a.def.prop ? 40 : 0); if (d < bd) { bd = d; b = a.z; } } return p._z = b;
+}
+function drawWorld3D(dt) {
+  if (shakeT > 0) { shakeT -= dt; V3.sx = (Math.random() - .5) * shakeA; V3.sy9 = (Math.random() - .5) * shakeA; if (shakeT <= 0) shakeA = 0; } else V3.sx = V3.sy9 = 0;
+  V3.sb = 4; v3cam(dt); const S = stage ? stage.S : STAGES[0], z9 = zoneOf(), dusk9 = z9.dusk !== undefined ? z9.dusk : S.dusk, night9 = z9.night !== undefined ? z9.night : S.night, me = LH(), hz9 = me ? me.z : 110, bk = curBg();
+  v3room(BG[bk] || BG.living, night9 ? [.09, .11, .34, .46] : dusk9 ? [1, .47, .3, .17] : lowG() < 1 ? [.43, .35, .9, .24] : [1, 1, 1, 0], me ? me.x : V3.px, hz9, bk === 'yard' || bk === 'city');
+  if (night9) { ctx.fillStyle = '#fff6b0'; for (let i = 0; i < 40; i++) { const x = V3.px - 1100 + ((i * 523 + 97 - V3.px) % 2200 + 2200) % 2200, p = v3(x, 480 - (i * 137) % 330, 0); ctx.globalAlpha = .35 + .6 * Math.abs(Math.sin(gameClock * 2.2 + i * 1.7)); ctx.beginPath(); ctx.arc(p.x, p.y, 1.6 + i % 3, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
+  if (lowG() < 1) { ctx.globalAlpha = .75; for (let i = 0; i < 26; i++) { const p = v3(V3.px - 800 + (i * 211) % 1600, (gameClock * (20 + i % 5 * 9) + i * 97) % 640, (i * 61) % 228); starShape(p.x, p.y, (5 + i % 4 * 2) * p.s, i % 2 ? '#fff' : '#fff36b'); } ctx.globalAlpha = 1; }
+  // everything lying on the floor
+  for (const hz of hazards) { v3in(hz.x, hz.z); drawHazard(hz); ctx.restore(); }
+  const m = stage && stage.m;
+  if (m && m.wk === 1) { const a = v3(cam.x - 300, 0, m.wz - 26), b = v3(cam.x + W + 300, 0, m.wz - 26), c = v3(cam.x + W + 300, 0, m.wz + 26), d = v3(cam.x - 300, 0, m.wz + 26); ctx.save(); ctx.globalAlpha = .3 + .25 * Math.sin(gameClock * 26); ctx.fillStyle = '#ff3b30'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill(); ctx.globalAlpha = .95; for (let i = 0; i < 9; i++) { const p = v3(cam.x + ((i * 150 + gameClock * 700) % (W + 60)), 0, m.wz); T('▶', p.x, p.y, 34 * p.s, '#ff6a4a', { sw: 5 }); } ctx.restore(); }
+  else if (m && m.wk) { v3in(cam.x + 170, 114); drawModeFloor(); ctx.restore(); }
+  const l = v3(V3.px - 1500, 0, 0), r = v3(V3.px + 1500, 0, 0); ctx.save(); ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(r.x, r.y); ctx.lineTo(r.x + 400, H + 900); ctx.lineTo(l.x - 400, H + 900); ctx.closePath(); ctx.clip(); for (const a of actors) v3shadow(a); ctx.restore();
+  const late = [], deep = []; for (const p of parts) { partZ(p); if (p.flat || p.type === 'crack') { v3in(p.x, p._z); drawPart(p); ctx.restore(); } else if (p.type === 'rock' || p.type === 'pillar') deep.push(p); else late.push(p); }
+  // everything standing up, far to near
+  const list = []; for (const a of actors) list.push({ z: a.z + (a.isHero ? .1 : 0) + (a.state === 'held' ? .2 : 0), x: a.x, a }); for (const p of projs) list.push({ z: p.z, x: p.x, p }); for (const i of items) list.push({ z: i.z - 3, x: i.x, i }); for (const q of deep) list.push({ z: q._z, x: q.x, q });
+  const vz = o => o.z * V3.K * V3.yc + (o.x - V3.px) * V3.ys * .15; list.sort((u, v) => vz(u) - vz(v)); V3.sh = true;
+  for (const o of list) { v3in(o.x, o.z); if (o.a) { v3thick(o.a); drawActor(o.a); } else if (o.p) drawProj(o.p); else if (o.i) drawItem(o.i); else drawPart(o.q); ctx.restore(); }
+  if (superFX) { v3in(superFX.f.x, superFX.f.z); drawSuperBack(); if (!superFX.mg || superFX.switched) drawActor(superFX.f); ctx.restore(); }
+  V3.sh = false;
+  for (const p of late) { const k = p.t / p.life, st = stampOf(p, k); if (!st) { v3in(p.x, p._z); drawPart(p); ctx.restore(); continue; } const f = v3(p.x, 0, p._z), q = st[1] * 1.2 * f.s; if (q > 0) { ctx.globalAlpha = Math.max(0, 1 - k * k); ctx.drawImage(st[0], f.x - q, f.y + (p.y + (st[2] || 0) - FLOOR - p._z) * f.s - q, q * 2, q * 2); } }
+  ctx.globalAlpha = 1;
+  if (m && m.dark > 0) drawDark(m.dark);
+}
+
+function drawHazard(hz) {
+  if (hz.kind === 'poop') {
+    ctx.save(); ctx.globalAlpha = Math.min(1, (hz.life - hz.t) * 2); ctx.fillStyle = 'rgba(52,48,58,.18)'; ctx.beginPath(); ctx.ellipse(hz.x, FLOOR + hz.z + 2, 34, 9, 0, 0, 7); ctx.fill();
+    drawPoop(hz.x, FLOOR + hz.z, .8);
+    ctx.fillStyle = OL; for (let i = 0; i < 2; i++) { const a = gameClock * (5 + i * 2) + i * 3; ctx.beginPath(); ctx.arc(hz.x + Math.cos(a) * 26, FLOOR + hz.z - 50 + Math.sin(a * 1.3) * 10, 3, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+  if (hz.kind === 'splat') drawSplat(hz); else if (hz.kind !== 'poop') {   // the oil slick: golden, with a moving rainbow film and twinkles
+    const rx = hz.w / 2, ry = 18 + hz.w * .02, cy = FLOOR + hz.z;
+    ctx.save(); ctx.globalAlpha = Math.min(1, (hz.life - hz.t) * 2); ctx.fillStyle = '#f3c85a'; ctx.strokeStyle = OL; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(hz.x, cy, rx, ry, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.clip(); ctx.lineWidth = 6; ctx.globalAlpha *= .5;
+    for (let i = 0; i < 6; i++) { ctx.strokeStyle = `hsl(${(gameClock * 90 + i * 55) % 360},95%,72%)`; ctx.beginPath(); ctx.ellipse(hz.x + Math.sin(gameClock * 1.3 + i) * rx * .2, cy + 4, rx * (.25 + i * .13), ry * (.3 + i * .14), 0, 0, 7); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.ellipse(hz.x - rx * .3, cy - ry * .25, rx * .2, 5, 0, 0, 7); ctx.fill();
+    for (let i = 0; i < 3; i++) { const k = (gameClock * 1.7 + i * .33) % 1, tw = Math.sin(k * Math.PI); if (tw > .2) starShape(hz.x + Math.sin(i * 2.4 + Math.floor(gameClock * 1.7 + i * .33) * 1.7) * rx * .7, cy - 4 + Math.cos(i * 3.1) * ry * .4, 9 * tw, '#fff'); }
+    ctx.restore(); }
+}
 function drawWorld(dt) {
   const S = stage ? stage.S : STAGES[0];
   // camera zoom (supers, boss KOs); a guest copies the host's camera instead
@@ -4513,6 +4680,7 @@ function drawWorld(dt) {
     cam.fx += (cxT - cam.fx) * ease; cam.fy += (cyT - cam.fy) * ease;
     if (cam.tfx === null && Math.abs(cam.z - 1) < .01) { cam.fx = cam.x + W / 2; cam.fy = H / 2; }
   }
+  if (v3go()) { drawWorld3D(dt); lowHpGlow(); return; }
   const hw = W / 2 / cam.z, hh = H / 2 / cam.z;
   const cx = clamp(cam.fx, cam.x + hw, cam.x + W - hw), cy = clamp(cam.fy, hh, H - hh);
   ctx.save();
@@ -4529,21 +4697,7 @@ function drawWorld(dt) {
     ctx.globalAlpha = 1;
   }
   // floor decals: oil slicks, items
-  for (const hz of hazards) if (hz.kind === 'poop') {
-    ctx.save(); ctx.globalAlpha = Math.min(1, (hz.life - hz.t) * 2); ctx.fillStyle = 'rgba(52,48,58,.18)'; ctx.beginPath(); ctx.ellipse(hz.x, FLOOR + hz.z + 2, 34, 9, 0, 0, 7); ctx.fill();
-    drawPoop(hz.x, FLOOR + hz.z, .8);
-    ctx.fillStyle = OL; for (let i = 0; i < 2; i++) { const a = gameClock * (5 + i * 2) + i * 3; ctx.beginPath(); ctx.arc(hz.x + Math.cos(a) * 26, FLOOR + hz.z - 50 + Math.sin(a * 1.3) * 10, 3, 0, 7); ctx.fill(); }
-    ctx.restore();
-  }
-  for (const hz of hazards) if (hz.kind === 'splat') drawSplat(hz); else if (hz.kind !== 'poop') {   // the oil slick: golden, with a moving rainbow film and twinkles
-    const rx = hz.w / 2, ry = 18 + hz.w * .02, cy = FLOOR + hz.z;
-    ctx.save(); ctx.globalAlpha = Math.min(1, (hz.life - hz.t) * 2); ctx.fillStyle = '#f3c85a'; ctx.strokeStyle = OL; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(hz.x, cy, rx, ry, 0, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.save(); ctx.clip(); ctx.lineWidth = 6; ctx.globalAlpha *= .5;
-    for (let i = 0; i < 6; i++) { ctx.strokeStyle = `hsl(${(gameClock * 90 + i * 55) % 360},95%,72%)`; ctx.beginPath(); ctx.ellipse(hz.x + Math.sin(gameClock * 1.3 + i) * rx * .2, cy + 4, rx * (.25 + i * .13), ry * (.3 + i * .14), 0, 0, 7); ctx.stroke(); }
-    ctx.restore();
-    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.ellipse(hz.x - rx * .3, cy - ry * .25, rx * .2, 5, 0, 0, 7); ctx.fill();
-    for (let i = 0; i < 3; i++) { const k = (gameClock * 1.7 + i * .33) % 1, tw = Math.sin(k * Math.PI); if (tw > .2) starShape(hz.x + Math.sin(i * 2.4 + Math.floor(gameClock * 1.7 + i * .33) * 1.7) * rx * .7, cy - 4 + Math.cos(i * 3.1) * ry * .4, 9 * tw, '#fff'); }
-    ctx.restore(); }
+  for (const hz of hazards) drawHazard(hz);
   drawModeFloor();
   for (const it of items) drawItem(it);
   // depth-sorted actors and projectiles
@@ -4553,7 +4707,9 @@ function drawWorld(dt) {
   drawParts();
   if (stage && stage.m && stage.m.dark > 0) drawDark(stage.m.dark);
   ctx.restore();
-  // low HP warning
+  lowHpGlow();
+}
+function lowHpGlow() {   // low HP warning
   const me = LH();
   if (me && !me.dead && me.hp / me.maxHp < .25 && !superFX) {
     const a = .16 + .12 * Math.sin(performance.now() / 160);
@@ -5489,7 +5645,7 @@ function netTake() {
 const netOk = () => NET.role === 'host' && netPress('ok', 400);
 // ---- host: pack the world
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round((v || 0) * 100) / 100;
-function packPart(p) { const o = {}; for (const k in p) { if (k === '_s') continue; const v = p[k]; o[k] = typeof v === 'number' ? (Math.abs(v) < 20 ? r2(v) : r1(v)) : v; } return o; }
+function packPart(p) { const o = {}; for (const k in p) { if (k[0] === '_') continue; const v = p[k]; o[k] = typeof v === 'number' ? (Math.abs(v) < 20 ? r2(v) : r1(v)) : v; } return o; }
 function netCollect() { for (const p of parts) if (!p._s) { p._s = 1; if (NET.np.length < 500) NET.np.push(packPart(p)); } }
 function packActor(a) {
   const A = a.act;
@@ -5747,7 +5903,10 @@ function frame(now) {
     perf.n++; perf.gap += raw; perf.work += performance.now() - t0;
     if (perf.gap > 2) {
       const gap = perf.gap / perf.n, work = perf.work / perf.n; perf.n = perf.gap = perf.work = 0;
-      if (DPR > 1.05 && (gap > 1 / 28 || (gap > 1 / 45 && work > 10))) { dprCap = Math.max(1, DPR * .75); fit(); }
+      const slow = gap > 1 / 28 || (gap > 1 / 45 && work > 10);
+      if (slow && v3go() && V3.q) V3.q = 0;
+      else if (slow && DPR > 1.05) { dprCap = Math.max(1, DPR * .75); fit(); }
+      else if (slow && v3go() && scene === 'play' && ++V3.slow > 1) { v3set(false, true); say('화면이 느려서 2D로 바꿨어요. 멈춤 화면에서 다시 3D로 켤 수 있어요'); }
     }
   }
   requestAnimationFrame(frame);
@@ -5807,6 +5966,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && scene === 'play') { if (NET.role === 'guest') uiAct('pause'); else { paused = true; pauseSel = 0; } }
   keys.clear();
 });
+if (V3.on) v3init();
 orient();
 (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fit);
 try { const tx = STAGES.map(S => S.name + S.zones.map(z => (z.title || '')).join('')).join('') + Object.keys(SURPRISE).map(k => String(SURPRISE[k])).join('').replace(/[^가-힣]/g, '') + Object.keys(SKEY).map(id => ACTS[id].name).join('') + '새기술을배웠다강화잠김최고책버튼에넣을까요합체형제로봇출동거대괴수전황금돼지저금통도망간다피버연속그만도착탈출성공불이켜졌다스위치를찾아라케이크를지켰다첫째둘째셋째크아앙출동포효더크게';
@@ -5831,7 +5991,9 @@ window.__edo = (i, id) => { const e = actors.filter(a => !a.isHero)[i]; e.act = 
 window.__idle = () => !NET.role && ['title', 'howto', 'select'].includes(scene);
 window.__go = (sc, t = 5) => { scene = sc; endT = t; if (sc === 'select') sel = 0; };
 window.__say = (n, t) => openDialog([[n, t]], () => {});
-window.__shot = name => fetch('/__shot?name=' + name, { method: 'POST', body: cv.toDataURL('image/png') });
+window.__png = () => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); if (v3go()) x.drawImage(V3.cv, 0, 0, c.width, c.height); x.drawImage(cv, 0, 0); return c.toDataURL('image/png'); };   // both layers together
+window.__shot = name => fetch('/__shot?name=' + name, { method: 'POST', body: window.__png() });
+window.__sil = SIL; window.__v3 = V3; window.__view = on => v3set(on);
 window.__bot = on => { bot.on = !!on; };
 window.__dpr = () => ({ DPR, dprCap, w: cv.width, h: cv.height, perf: Object.assign({}, perf), last });
 window.__inst = other => showInstall(!!other);
