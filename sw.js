@@ -1,5 +1,5 @@
 // 엄마 고질라 대모험 — offline support. Opens instantly from cache, refreshes itself in the background.
-const CACHE = 'zilla-b18f252f4e';
+const CACHE = 'zilla-3e99edba63';
 const FONTS = 'zilla-fonts';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
