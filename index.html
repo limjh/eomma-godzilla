@@ -974,8 +974,8 @@ Object.assign(ENEMIES, {
   'switch': Object.assign({}, PROPD, { name:'스위치', pre:'switch', sw: true, noGrab: true, sc: 1, w: 74, ht: 150, hp: 14, score: 0 }),
   goldy: Object.assign({}, ENEMIES.sock, { name:'황금 양말', gold: true, side: true, hp: 60, score: 1300 }),
   chbook: Object.assign({}, ENEMIES.bookking, { side: true }), chmom: Object.assign({}, ENEMIES.mom, { side: true }),
-  gmom: Object.assign({}, ENEMIES.mom, { name:'거대 엄마 고질라', gi: true, sz: 1.32, hp: 4800, poise: 420, spd: 105 }),
-  gbroc: Object.assign({}, ENEMIES.brocking, { name:'거대 브로콜리 대왕', gi: true, sz: 1.22, hp: 3500, poise: 360, spd: 85, atks: ['bgBonk', 'bgRoots', 'bgPeas'] }),
+  gmom: Object.assign({}, ENEMIES.mom, { name:'거대 엄마 고질라', gi: true, sz: 1.32, hp: 5600, poise: 420, spd: 105 }),
+  gbroc: Object.assign({}, ENEMIES.brocking, { name:'거대 브로콜리 대왕', gi: true, sz: 1.22, hp: 4200, poise: 360, spd: 85, atks: ['bgBonk', 'bgRoots', 'bgPeas'] }),
 });
 const ROUND9_ACTS = new Set(['mFire', 'mTail', 'mRoar', 'mStomp', 'mbA', 'mbB', 'mbC', 'mbK', 'mbL', 'mbS', 'mbM', 'mbN', 'mbR', 'mb1', 'mb2', 'mb3', 'mb4', 'mb5', 'mb6', 'mb7', 'roar']);
 
@@ -1710,7 +1710,7 @@ function runAct(a, dt) {
     if (fr.vx !== undefined) a.vx = a.dir * fr.vx;
     if (a.isHero && fr.hit && !def.air && !fr.hit.all) lineUp(a, fr.hit);
   }
-  A.ft += dt;
+  if (a.def.boss && a.tempo > 1 && !(A.chg > 0)) dt *= a.tempo; A.ft += dt;
   if (fr.dx) a.x += a.dir * fr.dx * dt / fr.d * (a.mech && a.dxK ? a.dxK : 1);
   if (a.zAim !== null && a.zAim !== undefined) { const d = a.zAim - a.z; a.z = clamp(a.z + clamp(d, -460 * dt, 460 * dt), 0, ZMAX); }
   if (fr.hit) doHits(a, fr.hit, A);
@@ -1792,7 +1792,7 @@ function applyHit(att, t, hb, srcX, opts = {}) {
     if (t.hp <= 0) breakProp(t, by0);
     return true;
   }
-  if (t.isHero) dmg *= (att.def && att.def.boss && !att.def.gi ? 1.5 : 1) * stageHurt() * (t.defMul || 1) * (gameMode === 'endless' ? 1 : DIFFS[diff].dmg);   // later stages hit harder; armour softens it
+  if (t.isHero) dmg *= (att.def && att.def.boss && !att.def.gi ? (stageIdx > 0 ? 1.7 : 1.5) : att.bs9 ? (stageIdx > 0 ? 1.35 : 1.1) : 1) * stageHurt() * (t.defMul || 1) * (gameMode === 'endless' ? 1 : DIFFS[diff].dmg);   // later stages hit harder; armour softens it
   if (t.isHero && t.carry) dropCarry(t);
   t.hp -= dmg; if (gameClock - (t.wAt || -9) > .2) { t.whiteT = .08; t.wAt = gameClock; } t.hurtBar = 2.2;
   const boss = t.def.boss, armored = (t.act && t.act.def.armor) || t.armorT > 0 || (t.isHero && t.bigT > 0);
@@ -2062,7 +2062,7 @@ function thinkEnemy(e, dt) {
 function bossTired(e) {
   if (!e.def.boss) return;
   e.ai.n = (e.ai.n || 0) + 1;
-  if (e.ai.n >= (e.rage || e.ph ? 8 : 6)) { e.ai.n = 0; e.tiredT = 1.4; }
+  if (e.ai.n >= (e.rage || e.ph ? 8 : 6)) { e.ai.n = 0; e.tiredT = 1.2; }
 }
 const bossCd = (e, def) => Math.random() < [.3, .5, .65][Math.min(2, lateB(e))] ? .08 : def.cd * .42 + rand(0, .3);   // sometimes two or three moves right after each other
 function bossPick(e, dist) {
@@ -2428,7 +2428,7 @@ const SPAWN = {
 function keepApart(dt) {   // nobody stands inside the boss: both stay in full view
   const b = bossRef; if (!b || b.dead || b.alt > 0 || b.frozen) return; const fr = b.act && b.act.def.frames[Math.min(b.act.fi, b.act.def.frames.length - 1)]; if (fr && fr.dx) return;
   for (const h of heroes) {
-    if (h.dead || h.out || h.inMech || h.alt > 0 || h.mount || h.boT > 0 || !['idle', 'walk', 'act'].includes(h.state) || Math.abs(h.z - b.z) > 46) continue; const d = h.x - b.x, need = b.bw * .5 + h.bw * (h.mech ? .5 : .36), o = need - Math.abs(d); if (o <= 0) continue;
+    if (h.dead || h.out || h.inMech || h.alt > 0 || h.mount || h.boT > 0 || !['idle', 'walk', 'act'].includes(h.state) || Math.abs(h.z - b.z) > 46) continue; const d = h.x - b.x, need = h.mech ? Math.min(190, b.bw * .5 + h.bw * .5) : Math.min(108, b.bw * .5 + h.bw * .36), o = need - Math.abs(d); if (o <= 0) continue;
     let s = Math.sign(d) || -h.dir; if ((s < 0 && h.x < cam.x + 90) || (s > 0 && h.x > cam.x + W - 90)) { b.x -= s * Math.min(o, 240 * dt); continue; } h.x += s * Math.min(o, (h.mech ? 420 : 340) * dt);
   }
 }
@@ -2495,7 +2495,7 @@ function updateProjs(dt) {
       const last = p.hits.get(t.id); if (last !== undefined && (!p.multi || gameClock - last < p.multi)) continue;
       p.hits.set(t.id, gameClock);
       const own = p.team === 'hero' ? p.owner : null;
-      applyHit({ team: p.team, kind: p.kind, dir: Math.sign(p.vx) || 1, evolved: !!(own && own.evolved), owner: own, x: p.x, dmgMul: p.dmgMul }, t, p.hb, p.x - p.vx * .05);
+      applyHit({ team: p.team, kind: p.kind, bs9: p.bs9, dir: Math.sign(p.vx) || 1, evolved: !!(own && own.evolved), owner: own, x: p.x, dmgMul: p.dmgMul }, t, p.hb, p.x - p.vx * .05);
       skillProjHit(p, t); if (p.dead) break;
       if (!p.pierce) { p.dead = true; burst(p.x, FLOOR + p.z - p.alt, 8, '#fff'); if (p.onEnd) p.onEnd(p); break; }
     }
@@ -2893,7 +2893,7 @@ Object.assign(FXF, {
   ultFall(a) { const y = FLOOR + a.z - a.alt - 100; for (let i = 0; i < 3; i++) parts.push({ type:'flame', x: a.x + rand(-80, 80), y: y - rand(0, 200), vx: rand(-90, 90), vy: rand(-300, -80), life: .5, t: 0, r: rand(24, 50) }); parts.push({ type:'star', x: a.x + rand(-90, 90), y: y - rand(60, 260), vx: 0, vy: -200, life: .5, t: 0, r: rand(10, 20), col: pick(RBOW) }); },
   // bosses
   bAim(a, fr) { const t = bossTarget(a) || nearestHero(a.x, a.z); if (!t) return; a.dir = t.x >= a.x ? 1 : -1; a.zAim = clamp(t.z, 0, ZMAX); parts.push({ type:'lane', x: a.x, y: FLOOR + a.zAim, dir: a.dir, life: fr && fr.d ? Math.max(.5, fr.d) : .6, t: 0, flat: true }); },
-  bRest(a) { a.tiredT = a.ph > 1 ? 1.5 : 2; },
+  bRest(a) { a.tiredT = a.last ? .9 : a.ph > 1 ? 1.2 : 1.6; },
 });
 const hproj = (a, o) => projs.push(Object.assign({ team:'hero', owner: a, x: a.x + a.dir * a.bw * .6, z: a.z, alt: 90, vx: 0, vz: 0, va: 0, r: 50, h: 220, life: .5, t: 0, pierce: true, dz: 50 }, o));
 Object.assign(SPAWN, {
@@ -2954,7 +2954,7 @@ for (const p in BPOSE) { const [A, B] = BPOSE[p]; Object.assign(ACTS, {
 }); }
 const BULT = { vacuum: ['bDash', 'bCharge'], washer: ['bWaves', 'bCharge'], bookking: ['bRain', 'bCharge'], fridge: ['bRain', 'bCharge'], alarm: ['bWaves', 'bCharge'], brocking: ['bRain', 'bCharge'], mom: ['bCharge', 'bHell'], dad: ['bWaves', 'bCharge'], myb: ['bRain', 'bCharge'],
   gmom: ['bCharge', 'bHell', 'bCharge'], gbrocking: ['bCharge', 'bRain', 'bCharge'] };
-const poiseOf = t => (t.def.poise || 80) * (t.poiseMul || 1) * (t.def.gi ? 1.25 : 3.3);
+const poiseOf = t => (t.def.poise || 80) * (t.poiseMul || 1) * (t.def.gi ? 1.5 : 3.7);
 function bossHit(t, dmg, hb, dir) {
   if (t.act && t.act.chg > 0) { t.act.chg -= dmg; if (t.act.chg <= 0) orbBreak(t, dir); return; }
   t.prs = (t.prs || 0) + dmg; if (t.stg > 0) { t.vx = dir * 24; return; }
@@ -2966,12 +2966,15 @@ function bossHit(t, dmg, hb, dir) {
   } else if (!t.act) t.vx = dir * (hb.big ? 60 : 22);
 }
 const bAct = (e, k) => { const p = BPOSE[e.def.pre] ? e.def.pre : null, t = bossTarget(e) || nearestHero(e.x, e.z); if (!p) return false; e.vx = e.vz = 0; e.state = 'idle'; if (t) e.dir = t.x >= e.x ? 1 : -1; e.tiredT = 0; e.startAct(k + '_' + p); return true; };
+const limsOf = e => e.def.gi ? [.75, .25, .1] : e.def.rage ? [.26, .1] : stageIdx > 0 ? [.64, .32, .12] : [.64, .32];   // the last one is the last stand
 function bossMind(e, dt) {
+  e.tempo = 1 + Math.min(3, lateB(e)) * .07 + (e.last ? .06 : 0);
+  if (e.last && !e.dead && Math.random() < .5) { const s = Math.random() < .5 ? -1 : 1; parts.push({ type: e.def.pre === 'mom' ? 'flame' : 'spark', x: e.x + s * e.bw * rand(.4, .75), y: FLOOR + e.z - e.alt - rand(0, e.bh * .5), vx: s * rand(10, 60), vy: rand(-320, -160), life: .5, t: 0, r: rand(9, 17), col: pick(STY[styOf(e)].slice(0, 3)) }); }
   if (e.dead) return false; for (const k of ['grd', 'esc', 'ccT']) if (e[k] > 0) e[k] = Math.max(0, e[k] - dt); e.prs = Math.max(0, (e.prs || 0) - dt * 24);
   if (e.stg > 0) { e.stg -= dt; if (Math.random() < .3) parts.push({ type:'star', x: e.x + rand(-60, 60), y: FLOOR + e.z - e.bh - rand(0, 30), vx: rand(-50, 50), vy: -40, life: .5, t: 0, r: rand(6, 11), col: '#fff36b' }); if (e.stg <= 0) { e.stg = 0; e.nx = 'burst'; } }
   const wall = Math.min(e.x - cam.x, cam.x + W - e.x), near = heroes.some(h => !h.dead && !h.out && Math.abs(h.x - e.x) < 320); if (!(e.stg > 0)) e.cnr = wall < 280 && near ? (e.cnr || 0) + dt : Math.max(0, (e.cnr || 0) - dt * 2);
-  const ph = e.ph || 0, lim = e.def.gi ? [.75, .25] : e.def.rage ? [.26] : [.64, .32]; if (ph < lim.length && !(e.stg > 0) && e.alt <= 0 && !(e.act && /^b[A-Z]/.test(e.act.id)) && e.hp < e.maxHp * lim[ph]) {   // a new phase: faster, and it opens with something big
-    e.ph = ph + 1; const b = e.ad || e.def; e.ad = Object.assign({}, b, { spd: b.spd * 1.18, cd: b.cd * .74 }); e.act = null; e.invul = 1; e.grd = 3.4; e.poise = 0; e.nx = 'ult'; bAct(e, 'bRoar'); slowmo = Math.max(slowmo, .4); Object.assign(cam, { tz: 1.12, tfx: e.x, tfy: FLOOR + e.z - 150, hold: .9 }); return true;
+  const ph = e.ph || 0, lim = limsOf(e); if (ph < lim.length && !(e.stg > 0) && e.alt <= 0 && !(e.act && /^b[A-Z]/.test(e.act.id)) && e.hp < e.maxHp * lim[ph]) {   // a new phase: faster, and it opens with something big
+    e.ph = ph + 1; if (ph === lim.length - 1 && (stageIdx > 0 || e.def.gi || e.def.my)) { e.last = 1; SFX.thunder(); } const b = e.ad || e.def; e.ad = Object.assign({}, b, { spd: b.spd * 1.18, cd: b.cd * .74 }); e.act = null; e.invul = 1; e.grd = 3.4; e.poise = 0; e.nx = 'ult'; bAct(e, 'bRoar'); slowmo = Math.max(slowmo, .4); Object.assign(cam, { tz: 1.12, tfx: e.x, tfy: FLOOR + e.z - 150, hold: .9 }); return true;
   }
   if (e.act || !['idle', 'walk'].includes(e.state)) return false;
   if (e.nx) { const n = e.nx; e.nx = null; if (n === 'burst') { e.fol = 1; e.grd = 5.2 - ph * .6; e.esc = wall < 280 ? .2 : 3.5; if (wall < 280) e.cnr = 2; return bAct(e, pick(['bBurst', 'bSpike', 'bSpike'])); } if (wall < 280 && !e.lp) { e.lp = 1; e.nx = n; e.cnr = 0; e.leapAway = true; return bAct(e, 'bLeap'); } e.lp = 0; const l = BULT[(e.def.gi ? 'g' : '') + e.def.pre] || BULT[e.def.pre] || ['bRain']; SPAWN.cutB(e); e.un = (e.un || 0) + 1; return bAct(e, l[(e.un - 1) % l.length]); }
@@ -2979,7 +2982,7 @@ function bossMind(e, dt) {
     const t = bossTarget(e) || nearestHero(e.x, e.z); e.fol--; if (t) { e.dir = t.x >= e.x ? 1 : -1; e.vx = e.vz = 0; e.grd = Math.max(e.grd || 0, 1.6); e.startAct(bossPick(e, Math.abs(t.x - e.x))); e.ai.cd = bossCd(e, e.ad || e.def); return true; }
   }
   if (!(e.tiredT > 0) && !(e.esc > 0)) {   // pushed around or stuck at the wall: get out of there
-    if (e.prs > 80 + e.maxHp * .035 || e.cnr > 1.4) { const w = wall < 280; e.prs = 0; e.cnr = 0; e.esc = rand(3.6, 5.2) * (1 - ph * .15); e.leapAway = w; e.fol = lateB(e) > 1 ? 2 : 1; const c9 = w ? ['bLeap', 'bLeap', 'bFly'] : ['bLeap', 'bBurst', 'bSpike', 'xTail', lateB(e) ? 'bFly' : 'bSpike'], l9 = c9.filter(k => k !== e.lr || w); return bAct(e, e.lr = pick(l9)); }
+    if (e.prs > 80 + e.maxHp * .035 || e.cnr > 1.4) { const w = wall < 280; e.prs = 0; e.cnr = 0; e.esc = rand(3.6, 5.2) * (1 - ph * .15); e.leapAway = w; e.fol = Math.min(3, 1 + lateB(e)); const c9 = w ? ['bLeap', 'bLeap', 'bFly'] : ['bLeap', 'bBurst', 'bSpike', 'xTail', lateB(e) ? 'bFly' : 'bSpike'], l9 = c9.filter(k => k !== e.lr || w); return bAct(e, e.lr = pick(l9)); }
     const t = bossTarget(e) || nearestHero(e.x, e.z), far = t ? Math.abs(t.x - e.x) : 0; e.farT = far > 430 ? (e.farT || 0) + dt : 0; if (e.farT > 1.1) { e.farT = 0; e.esc = 3; e.leapAway = false; e.fol = Math.random() < .5 ? 1 : 0; return bAct(e, lateB(e) && Math.random() < .4 ? 'bFly' : 'bLeap'); }   // running away does not help either
   }
   return false;
@@ -2992,9 +2995,9 @@ const STY = { fire: ['#ff5a2c', '#ff9a3c', '#fff0a8', 'fire'], blue: ['#3f6fe8',
 const BSTY = { vacuum: 'dust', washer: 'water', bookking: 'page', fridge: 'ice', alarm: 'gold', brocking: 'leaf', mom: 'fire', dad: 'blue', myb: 'star' };
 const STSFX = { fire: 'boom', blue: 'zap', ice: 'freeze', water: 'splash', leaf: 'boing', dust: 'pomf', page: 'pomf', gold: 'thunder', star: 'star' };
 const styOf = a => BSTY[a.def.pre] || 'fire', bigOf = a => a.def.gi ? 1.4 : 1, foeList = () => heroes.filter(h => !h.dead && !h.out && !h.inMech), aimAt = a => bossTarget(a) || nearestHero(a.x, a.z), lateB = e => (e.ph || 0) + (e.rage ? 1 : 0);
-const eproj = (a, o) => { const p = Object.assign({ team:'enemy', x: a.x, z: a.z, alt: 0, vx: 0, vz: 0, va: 0, r: 60, h: 120, life: 1, t: 0, st: styOf(a), nh: 1, pierce: true, own9: a.id }, o); projs.push(p); return p; };
+const eproj = (a, o) => { const p = Object.assign({ bs9: a.def.boss && !a.def.gi ? 1 : 0, team:'enemy', x: a.x, z: a.z, alt: 0, vx: 0, vz: 0, va: 0, r: 60, h: 120, life: 1, t: 0, st: styOf(a), nh: 1, pierce: true, own9: a.id }, o); projs.push(p); return p; };
 const ownerOf = p => actors.find(e => e.id === p.own9 && !e.dead && !e.gone);
-const hurtBy = (p, h, dmg, o) => applyHit({ team:'enemy', kind: p.kind, dir: Math.sign(h.x - p.x) || 1 }, h, Hb(0, 0, 0, 0, dmg, Object.assign({ fx: STY[p.st][3], kb: 200, lift: 420, down: true, big: true }, o)), p.x);
+const hurtBy = (p, h, dmg, o) => applyHit({ team:'enemy', kind: p.kind, bs9: p.bs9, dir: Math.sign(h.x - p.x) || 1 }, h, Hb(0, 0, 0, 0, dmg, Object.assign({ fx: STY[p.st][3], kb: 200, lift: 420, down: true, big: true }, o)), p.x);
 const everyT = (a, dt, s) => Math.floor(a.act.ft / s) !== Math.floor((a.act.ft - dt) / s);
 function erupt(a, x, z, wait, o) {   // a red mark, and a moment later a pillar of whatever this boss is made of
   const G = bigOf(a); if (x < cam.x + 20 || x > cam.x + W - 20) return; z = clamp(z, 0, ZMAX); const p = eproj(a, Object.assign({ kind:'erupt', x, z, wait, r: 72 * G, h: 240 * G, life: .6, dmg: 13, hs: {}, sd: Math.floor(rand(0, 9)) }, o));
@@ -3015,9 +3018,9 @@ Object.assign(SPAWN, {
   },
   roll(a) { const G = bigOf(a), n = a.def.gi && lateB(a) ? 2 : 1; for (let i = 0; i < n; i++) eproj(a, { kind:'roller', nh: 0, x: a.x + a.dir * 110 * G, z: i ? clamp(ZMAX - a.z, 20, ZMAX - 20) : a.z, vx: a.dir * (560 + lateB(a) * 60), r: 58 * G, alt: 52 * G, h: 84 * G, life: 5, bn: 1 + (lateB(a) ? 1 : 0), multi: 1, dz: 34 * G, hb: Hb(0, 0, 0, 0, 14, { fx:'body', kb: 340, lift: 400, down: true, big: true }) }); dust(a.x + a.dir * 100, FLOOR + a.z, 10); },
   tide(a) { const d = a.dir, g = pick([34, 114, 194]); eproj(a, { kind:'tide', x: d > 0 ? cam.x - 30 : cam.x + W + 30, z: 114, vx: 0, sp: d * (400 + lateB(a) * 50), wait: .6, r: 46, h: 104 * (a.def.gi ? 1.6 : 1), life: 4.4, q: { g, w: a.def.gi ? 46 : 36, d }, hs: {} }); },
-  laser(a) { const G = bigOf(a); eproj(a, { kind:'laser', r: 40, life: .95, dur: .95, act9: a.act, zt: a.z, z: a.z, lx: 0, hs: {}, q: { h0: a.bh * .75, m: a.bw * .66, x1: a.x + a.dir * 170 * G, z1: a.z, w: 34 * G, d: a.dir } }); flashA = Math.max(flashA, .12); },
-  sweep(a) { const G = bigOf(a), s = Math.random() < .5 ? 1 : -1, c = a.dir > 0 ? 0 : Math.PI; eproj(a, { kind:'hand', life: 1.55, act9: a.act, ang: c - s * 1.2, va9: s * 1.6, wait: 0, r: 40, h: 60, q: { n: 1, len: 1250, w: 30 * G, h0: a.bh * .75, m: a.bw * .66, d: a.dir }, hs: {} }); },
-  hands(a) { const t = aimAt(a), c = t ? Math.atan2((t.z - a.z) * 2.2, t.x - a.x) + 1.3 : 0; eproj(a, { kind:'hand', life: 3.1, act9: a.act, ang: c, va9: (Math.random() < .5 ? -1 : 1) * (1.45 + lateB(a) * .3), wait: .75, r: 40, h: 40, q: { n: 2, len: 760, w: 24, h0: 0 }, hs: {} }); },
+  laser(a) { const G = bigOf(a), q9 = .95 / (a.tempo || 1); eproj(a, { kind:'laser', r: 40, life: q9, dur: q9, act9: a.act, zt: a.z, z: a.z, lx: 0, hs: {}, q: { h0: a.bh * .75, m: a.bw * .66, x1: a.x + a.dir * 170 * G, z1: a.z, w: 34 * G, d: a.dir } }); flashA = Math.max(flashA, .12); },
+  sweep(a) { const G = bigOf(a), s = Math.random() < .5 ? 1 : -1, c = a.dir > 0 ? 0 : Math.PI; eproj(a, { kind:'hand', life: 1.55 / (a.tempo || 1), act9: a.act, ang: c - s * 1.2, va9: s * 1.6 * (a.tempo || 1), wait: 0, r: 40, h: 60, q: { n: 1, len: 1250, w: 30 * G, h0: a.bh * .75, m: a.bw * .66, d: a.dir }, hs: {} }); },
+  hands(a) { const t = aimAt(a), c = t ? Math.atan2((t.z - a.z) * 2.2, t.x - a.x) + 1.3 : 0; eproj(a, { kind:'hand', life: 3 / (a.tempo || 1), act9: a.act, ang: c, va9: (Math.random() < .5 ? -1 : 1) * (1.45 + lateB(a) * .3), wait: .75, r: 40, h: 40, q: { n: 2, len: 760, w: 24, h0: 0 }, hs: {} }); },
   lob(a) {
     const l = a.def.gi ? ['car1_idle', 'car2_idle', 'car3_idle', 'bhouse_idle', 'bshop_idle'] : BLOB[a.def.pre] || ['toybox_idle'], f = foeList(), A = a.act, t = f.length ? f[(A.lb = (A.lb || 0) + 1) % f.length] : aimAt(a); if (!t) return; SPAWN.faceT(a);
     const G = bigOf(a), T = .86, tx = clamp(t.x + (t.vx || 0) * .3 + rand(-40, 40), cam.x + 80, cam.x + W - 80), tz = clamp(t.z + rand(-14, 14), 0, ZMAX), sx = a.x + a.dir * 50, sa = a.bh * .9; eproj(a, { kind:'lob', ic: pick(l), x: sx, z: a.z, alt: sa, vx: (tx - sx) / T, vz: (tz - a.z) / T, va: (.5 * 1700 * T * T - sa) / T, grav: 1700, r: 40, h: 70, explodeR: 100 * G, dmg: 14, life: 3, tx, tz });
@@ -3053,7 +3056,7 @@ Object.assign(FXF, {
   metTick(a, dt) { if (everyT(a, dt, a.def.gi ? .11 : .16)) SPAWN.meteor(a); },
   orbTick(a, dt) { const p = projs.find(o => o.kind === 'orb' && o.own9 === a.id); if (!p) return; const q = Math.min(1, a.act.ft / 3); p.r = (16 + q * 86) * (a.def.gi ? 1.35 : 1); if (Math.random() < .7) { const g = rand(0, 6.28), r = p.r + rand(80, 200); parts.push({ type:'spark', x: p.x + Math.cos(g) * r, y: FLOOR + p.z - p.alt + Math.sin(g) * r, vx: -Math.cos(g) * r * 2.6, vy: -Math.sin(g) * r * 2.6, life: .36, t: 0, col: pick(STY[p.st].slice(0, 3)) }); } if (everyT(a, dt, .5)) shake(.2, 4 + q * 8); },
 });
-function stagger(t, dir, txt) { t.poise = 0; t.act = null; t.state = 'hurt'; t.stg = t.stun = t.def.gi ? 2.4 : 1.9; t.alt = 0; t.va = 0; t.vx = dir * 150; t.tiredT = 0; slowmo = Math.max(slowmo, .35); flashA = Math.max(flashA, .2); SFX.big(); pow(t.x, FLOOR + t.z - t.bh - 30, txt, '#ffd25e', 60); starsOut(t.x, FLOOR + t.z - t.bh, 14, 520, ['#ffd25e', '#fff36b', '#fff']); }
+function stagger(t, dir, txt) { t.poise = 0; t.act = null; t.state = 'hurt'; t.stg = t.stun = t.def.gi ? 2.1 : 1.65; t.alt = 0; t.va = 0; t.vx = dir * 150; t.tiredT = 0; slowmo = Math.max(slowmo, .35); flashA = Math.max(flashA, .2); SFX.big(); pow(t.x, FLOOR + t.z - t.bh - 30, txt, '#ffd25e', 60); starsOut(t.x, FLOOR + t.z - t.bh, 14, 520, ['#ffd25e', '#fff36b', '#fff']); }
 function orbBreak(t, dir) {
   const p = projs.find(o => o.kind === 'orb' && o.own9 === t.id); if (p) { const y = FLOOR + p.z - p.alt; p.dead = true; parts.push({ type:'boom', x: p.x, y, r: p.r * 1.7, life: .5, t: 0, col: STY[p.st][1] }, { type:'rays', x: p.x, y, r: 330, life: .4, t: 0, n: 26 }); rbRings(p.x, y, 120, 6); starsOut(p.x, y, 26, 900, STY[p.st].slice(0, 3)); for (let i = 0; i < 30; i++) parts.push({ type:'confetti', x: p.x, y, vx: rand(-700, 700), vy: rand(-700, 100), life: rand(.8, 1.5), t: 0, r: rand(6, 13), spin: rand(-12, 12), col: pick(RBOW) }); }
   SFX.evoBoom(); stagger(t, dir, '깨뜨렸다!!');
@@ -3628,7 +3631,7 @@ function drawActor(a) {
   if (a.isHero && a.act && a.act.id === 'roar' && a.act.fi === 1) drawRoar(a);
   if (a.beamT > 0) drawBeam(a);
   if (a.tornadoT > 0) drawTornado(a);
-  if (a.flameT > 0 && !(a.mount && sprayOf(a, y))) for (let i = 0; i < 3; i++) parts.push({ type:'flame', x: a.x + a.dir * (110 + rand(0, 40)), y: y - rand(170, 230) * (a.isHero ? 1 : a.def.my ? a.bh / 300 : a.sz || 1), vx: a.dir * rand(500, 800) * (a.isHero ? 1.3 : 1) + (running() ? stage.m.v || 0 : 0), vy: rand(-40, 160), life: .42, t: 0, r: rand(14, 28) * (a.isHero ? 1.3 : 1) });
+  if (a.flameT > 0 && !(a.mount && sprayOf(a, y))) for (let i = 0; i < (a.isHero ? 2 : 3); i++) parts.push({ type:'flame', x: a.x + a.dir * (110 + rand(0, 40)), y: y - rand(170, 230) * (a.isHero ? 1 : a.def.my ? a.bh / 300 : a.sz || 1), vx: a.dir * rand(500, 800) * (a.isHero ? 1.3 : 1) + (running() ? stage.m.v || 0 : 0), vy: rand(-40, 160), life: .42, t: 0, r: a.isHero ? rand(11, 21) : rand(14, 28) });
   if (a.speedT > 0) for (let i = 0; i < 2; i++) parts.push({ type:'text', x: a.x - a.dir * 80, y: y - rand(30, a.bh), vx: -a.dir * 500, vy: 0, life: .16, t: 0, text: '—', color: '#fff', size: 40 });
   if (a.team === 'enemy' && a.act && a.act.def.frames[a.act.fi] && a.act.def.frames[a.act.fi].tele) {
     const tsz = 34 + 4 * Math.sin(gameClock * 20);
@@ -3815,17 +3818,17 @@ const STAGES = [   // every stage strings together two or three different games 
     zones:[ { boxes: 1, waves:[['broc', 'carrot', 'carrot'], ['broc', 'butt', 'carrot', 'duck'], ['carrot', 'broc', 'bomb', 'bomb', 'sock']] },
             { boxes: 1, waves:[['carrot', 'broc', 'soldier:hammer'], [{ t:'brocking', intro:[['브로콜리 대왕', '채소를 남기는 녀석들! 브로콜리의 힘을 보여 주마!']] }]] },
             { k:'giant', who:'gbroc', bg:'city', talk:[['', '이겼다! …어라? 브로콜리 대왕이 비료를 꿀꺽꿀꺽 마시더니 점점 커진다!'], ['거대 브로콜리 대왕', '우오오오! 온 동네를 채소밭으로 만들어 주마!!'], ['', '너무 크다! 이럴 땐… 합체하자!!'], ['도움말', '한 명은 조종사, 한 명은 공격수! 자리 바꾸기 버튼으로 역할을 바꿔요. 필살기가 가득 차면 포효 버튼!']] } ] },
-  { id:'night', name:'스테이지 7 · 한밤의 부엌', bg:'kitchen', night:true, music:'battle', hurt: 1.22, tough: 1.3, par: 230,
+  { id:'night', name:'스테이지 7 · 한밤의 부엌', bg:'kitchen', night:true, music:'battle', hurt: 1.28, tough: 1.3, par: 230,
     intro:[['', '한밤중에 배가 고파서 몰래 부엌으로 내려갔다.'], ['', '그런데 불이 안 켜진다! 깜깜한 부엌에서 무언가가 우리를 기다리고 있었다…'], ['도움말', '반짝이는 스위치를 찾아서 때리면 불이 켜져요!']],
     zones:[ { k:'dark', title:'깜깜해!!', sub:'스위치를 찾아서 불을 켜자!', waves:[['nag', 'book', 'robot', 'sock'], ['bubble', 'duck', 'carrot', 'butt'], ['robot', 'clock', 'broc', 'soldier:pillow']] },
             { boxes: 1, waves:[['clock', 'eraser', 'bomb'], [{ t:'fridge', intro:[['냉장고 대장', '이 밤중에 간식이라니! 이가 썩는다! 꽁꽁 얼려 주마!']] }]] },
             { k:'chase', t: 30, who:'chmom', sz: 1.5, bg:'living', title:'엄마 고질라가 깼다!!', sub:'잡히면 양치질! 빨리 도망쳐!', say:['양치했니?!', '얼른 안 자?!', '거기 서!'], intro:[['엄마 고질라', '…누가 이 밤중에 간식을 먹니~?!'], ['', '큰일 났다!! 도망쳐!!']] } ] },
-  { id:'duskyard', name:'스테이지 8 · 노을 마당', bg:'yard', dusk:true, music:'battle', hurt: 1.25, tough: 1.3, par: 260,
+  { id:'duskyard', name:'스테이지 8 · 노을 마당', bg:'yard', dusk:true, music:'battle', hurt: 1.32, tough: 1.3, par: 260,
     intro:[['', '다음 날 저녁, 엄마 고질라의 대장들이 마당에 모두 모였다!'], ['', '마지막 결전 전에 대장들을 모두 물리쳐야 한다!']],
     zones:[ { boxes: 1, waves:[['nag', 'duck', 'sock'], [{ t:'vacuum', intro:[['청소기 대장', '위이잉~! 이번엔 마당까지 싹싹 청소해 주마!']] }]] },
             { k:'big', title:'거인이 되었다!!', sub:'수상한 쿠키를 먹었더니… 쿵! 쿵!', waves:[['nag', 'broom', 'sock', 'nag', 'duck', 'broom', 'butt', 'nag'], ['robot', 'broc', 'carrot', 'butt', 'duck', 'sock', 'clock', 'robot', 'nag', 'butt']] },
             { boxes: 1, waves:[['bubble', 'robot', 'bomb'], [{ t:'washer', intro:[['세탁기 대장', '덜컹덜컹! 이번엔 탈수까지 해 주마!']] }], [{ t:'brocking', intro:[['브로콜리 대왕', '이번엔 봐주지 않는다! 채소의 힘을 받아라!']] }]] } ] },
-  { id:'final', name:'스테이지 9 · 결전의 거실', bg:'living', dusk:true, music:'battle', hurt: 1.25, tough: 1.2, par: 340,
+  { id:'final', name:'스테이지 9 · 결전의 거실', bg:'living', dusk:true, music:'battle', hurt: 1.38, tough: 1.2, par: 340,
     intro:[['', '사춘기의 힘을 얻은 우리는 엄마 고질라와 전투를 치르러 거실에 나왔다.'], ['도움말', '엄마·아빠 고질라는 화가 나면 더 빨라지고 새 기술을 써요. 조심!']],
     zones:[ { boxes: 1, waves:[['nag', 'broom', 'book', 'bomb', 'sock'], [{ t:'mom', intro:[['엄마 고질라', '크아앙! 숙제는 다 했니?!']] }]] },
             { waves:[[{ t:'dad', intro:[['', '그런데 엄마 고질라 옆에 누군가 있었다…'], ['아빠 고질라', '험험. 아빠 말 좀 들어라~!'], ['', '아빠 고질라였다! 그래도 우리는 전투를 치러야 했다.']] }]] },
@@ -3945,7 +3948,7 @@ function spawnEnemy(t, x, z, fromSummon) {
   e.tk = t; e.dir = heroes[0] && x < heroes[0].x ? 1 : -1;
   if (def.armed) { e.wpn = WEAPONS[wp] ? wp : pick(['hammer', 'gun', 'pillow']); e.ad = Object.assign({}, def, SOLDIER_AI[e.wpn]); }
   if (duo() && def.boss && !def.gi) { e.hp = e.maxHp = e.trail = Math.round(def.hp * 1.6); e.poiseMul = 1.3; }   // two heroes: tougher bosses
-  if (def.boss && !def.gi) e.hp = e.maxHp = e.trail = Math.round(e.maxHp * (stageIdx > 0 ? 2 : 1.8));   // they can no longer be held in a corner, but a fight should still last
+  if (def.boss && !def.gi) e.hp = e.maxHp = e.trail = Math.round(e.maxHp * (stageIdx > 0 ? (def.pre === 'brocking' ? 2.1 : 2.35) : 1.85));   // they can no longer be held in a corner, but a fight should still last
   if (diff > 1 && !def.prop && !def.ally && gameMode !== 'endless') e.hp = e.maxHp = e.trail = Math.round(e.maxHp * DIFFS[diff].hp);   // harder difficulty: tougher monsters
   if (stage && stage.S.tough && !def.prop && !def.ally) e.hp = e.maxHp = e.trail = Math.round(e.maxHp * stage.S.tough);   // later stages: tougher monsters
   if (stage && stage.S.endless && !def.prop) {   // endless: everyone gets a little tougher as the waves go on
@@ -4195,7 +4198,7 @@ function unmerge(h) {
   pop(h.x, FLOOR + h.z - 300, '합체 끝!', '#fff', 34);
 }
 function softHit(att, t, hb, srcX) {   // riding or inside the robot: nothing knocks you down
-  const dmg = hb.dmg * (t.mount ? .15 : giantZ() ? .36 : .3) * (t.mech && t.rfx ? t.rfx.def : 1) * (t.defMul || 1) * stageHurt(), dir = Math.sign(t.x - srcX) || 1;
+  const dmg = hb.dmg * (t.mount ? .15 : giantZ() ? .64 : .3) * (t.mech && t.rfx ? t.rfx.def : 1) * (t.defMul || 1) * stageHurt(), dir = Math.sign(t.x - srcX) || 1;
   t.hp = Math.max(1, t.hp - dmg); t.whiteT = .08; t.hurtBar = 2;
   const hx = t.x - dir * t.bw * .3, hy = FLOOR + t.z - t.alt - t.bh * .55; impactFx(hb.fx, hx, hy, dir, 10, false); pop(hx, hy - 30, String(Math.max(1, Math.round(dmg))), '#ff8a8a', 26); hitSound(hb.fx, false); shake(.12, 6);
   if (t.mech && hb.big && !t.act) { t.state = 'hurt'; t.stun = .3; t.vx = dir * 160; }
@@ -6053,11 +6056,11 @@ function drawHUD() {
   // boss bar
   if (bossRef && !bossRef.dead) {
     const b = bossRef, bx = duo() ? 300 : 560, by = duo() ? 196 : 120, w2 = 680;
-    T(b.def.name + (b.rage ? ' · 화났다!' : ''), bx, by - 14, 28, b.rage ? '#ffb3a8' : '#fff', { align: 'left', sw: 6 });
+    const ls9 = b.hp < b.maxHp * (b.def.gi || b.def.rage ? .1 : .12) && (stageIdx > 0 || b.def.gi || b.def.my); T(b.def.name + (ls9 ? ' · 마지막 힘!!' : b.rage ? ' · 화났다!' : ''), bx, by - 14, 28 + (ls9 ? 3 * Math.sin(gameClock * 14) : 0), ls9 ? (Math.floor(gameClock * 8) % 2 ? '#fff36b' : '#ff8a6a') : b.rage ? '#ffb3a8' : '#fff', { align: 'left', sw: 6 });
     rr(bx, by, w2, 26, 10); ctx.fillStyle = OL; ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillRect(bx + 3, by + 3, (w2 - 6) * Math.max(0, b.trail) / b.maxHp, 20);
     ctx.fillStyle = '#ff5a6a'; ctx.fillRect(bx + 3, by + 3, (w2 - 6) * Math.max(0, b.hp) / b.maxHp, 20);
-    for (const q of b.def.gi ? [.75, .5, .25] : b.def.rage ? [.5, .26] : [.64, .32]) { ctx.fillStyle = OL; ctx.fillRect(bx + 3 + (w2 - 6) * q - 1.5, by + 3, 3, 20); }
+    for (const q of b.def.gi ? [.75, .5, .25, .1] : b.def.rage ? [.5, .26, .1] : stageIdx > 0 ? [.64, .32, .12] : [.64, .32]) { ctx.fillStyle = OL; ctx.fillRect(bx + 3 + (w2 - 6) * q - 1.5, by + 3, 3, 20); }
     const st9 = b.stg > 0, gd = b.grd > 0 && !st9, pk = st9 ? Math.min(1, b.stg / 2.1) : gd ? 0 : Math.min(1, (b.poise || 0) / poiseOf(b)), gw = 420; rr(bx, by + 32, gw, 16, 8); ctx.fillStyle = OL; ctx.fill(); if (pk > .02) { rr(bx + 3, by + 35, Math.max(8, (gw - 6) * pk), 10, 5); ctx.fillStyle = st9 ? (Math.floor(gameClock * 10) % 2 ? '#fff36b' : '#ff9a3c') : pk > .75 && Math.floor(gameClock * 8) % 2 ? '#fff36b' : '#ffd25e'; ctx.fill(); }
     const orb9 = projs.find(o => o.kind === 'orb' && !o.vx && o.q); if (orb9) { const y9 = by + 30; rr(bx, y9, gw, 26, 13); ctx.fillStyle = OL; ctx.fill(); rr(bx + 4, y9 + 4, Math.max(12, (gw - 8) * (1 - orb9.q.m)), 18, 9); ctx.fillStyle = Math.floor(gameClock * 8) % 2 ? '#ffd25e' : '#ff9a3c'; ctx.fill(); T('때려서 깨뜨려!', bx + gw + 14, by + 44, 32 + 2 * Math.sin(gameClock * 14), '#fff36b', { align: 'left', sw: 7 }); } else T(st9 ? '지금이야! 마구 때려!' : gd ? '버티는 중…' : '휘청 게이지', bx + gw + 14, by + 41, st9 ? 26 : 20, st9 ? '#fff36b' : gd ? '#c9d2e0' : '#ffe9a8', { align: 'left', sw: st9 ? 6 : 5, hand: !st9 });
   }
